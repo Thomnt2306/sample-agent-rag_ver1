@@ -1,0 +1,8 @@
+mcp>=1.27.0,<2.0.0
+
+paddlepaddle==3.2.0 -i https://www.paddlepaddle.org.cn/packages/stable/cpu/             
+paddleocr
+
+pdf2image 
+pillow 
+tqdm

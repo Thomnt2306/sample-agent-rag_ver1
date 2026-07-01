@@ -1,0 +1,339 @@
+@{
+    Layout = "~/Views/Shared/_LayoutChat.cshtml";
+    ViewData["Title"] = "Quản lý người dùng — AX Chatbot";
+}
+
+@section Head {
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: #f8fafc; color: #0f172a; }
+        .admin-layout { display: flex; min-height: 100vh; }
+        .admin-sidebar {
+            width: 220px; background: #fff; border-right: 1px solid #e2e8f0;
+            padding: 24px 16px; flex-shrink: 0;
+        }
+        .admin-sidebar h2 { font-size: 1rem; font-weight: 800; color: #4f46e5; margin-bottom: 24px; }
+        .admin-sidebar a {
+            display: block; padding: 10px 12px; border-radius: 10px; color: #475569;
+            text-decoration: none; font-size: 0.9rem; font-weight: 600; margin-bottom: 4px;
+            transition: background .15s, color .15s;
+        }
+        .admin-sidebar a:hover, .admin-sidebar a.active { background: rgba(79,70,229,.08); color: #4f46e5; }
+        .admin-main { flex: 1; padding: 32px 40px; }
+        .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+        .page-title { font-size: 1.5rem; font-weight: 800; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px 14px; border-bottom: 1px solid #e2e8f0; font-size: 0.88rem; text-align: left; }
+        th { font-weight: 700; color: #475569; background: #f8fafc; }
+        tr:hover td { background: #f8fafc; }
+        .badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 0.78rem; font-weight: 700; }
+        .badge-admin { background: rgba(79,70,229,.1); color: #4f46e5; }
+        .badge-user { background: rgba(14,165,233,.1); color: #0ea5e9; }
+        .badge-active { background: rgba(34,197,94,.1); color: #16a34a; }
+        .badge-inactive { background: rgba(239,68,68,.1); color: #dc2626; }
+        .btn-sm { padding: 5px 12px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; border: none; cursor: pointer; transition: opacity .15s; }
+        .btn-sm:hover { opacity: .8; }
+        .btn-danger { background: #fee2e2; color: #dc2626; }
+        .btn-primary { background: rgba(79,70,229,.12); color: #4f46e5; }
+        .btn-warn { background: rgba(234,179,8,.12); color: #92400e; }
+        .btn-success { background: rgba(34,197,94,.12); color: #16a34a; }
+        .btn-new { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; background: #4f46e5; color: #fff; border: none; border-radius: 10px; font-size: 0.88rem; font-weight: 700; cursor: pointer; transition: background .15s; }
+        .btn-new:hover { background: #4338ca; }
+        .card { background: #fff; border-radius: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.06); overflow: hidden; }
+
+        /* Modal */
+        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(15,23,42,.45); backdrop-filter: blur(4px); z-index: 100; align-items: center; justify-content: center; }
+        .modal-overlay.open { display: flex; }
+        .modal-box { background: #fff; border-radius: 20px; padding: 32px; width: 100%; max-width: 460px; box-shadow: 0 20px 60px rgba(0,0,0,.12); animation: scaleIn .2s cubic-bezier(.16,1,.3,1); }
+        @@keyframes scaleIn { from { transform: scale(.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .modal-title { font-size: 1.15rem; font-weight: 800; margin-bottom: 20px; }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; font-size: 0.8rem; font-weight: 600; color: #475569; margin-bottom: 6px; }
+        .form-group label span.optional { font-weight: 400; color: #94a3b8; }
+        .form-input { width: 100%; padding: 10px 14px; border: 1.5px solid #e2e8f0; border-radius: 10px; font-size: 0.9rem; font-family: inherit; outline: none; transition: border-color .2s; }
+        .form-input:focus { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79,70,229,.08); }
+        .form-select { appearance: none; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat right 14px center; }
+        .modal-actions { display: flex; gap: 10px; margin-top: 24px; }
+        .modal-actions button { flex: 1; padding: 11px; border: none; border-radius: 10px; font-size: 0.9rem; font-weight: 700; cursor: pointer; transition: opacity .15s; }
+        .modal-actions button:hover { opacity: .85; }
+        .btn-submit { background: #4f46e5; color: #fff; }
+        .btn-cancel { background: #f1f5f9; color: #475569; }
+        .err-msg { display: none; color: #dc2626; font-size: 0.82rem; margin-top: 12px; }
+        .err-msg.show { display: block; }
+
+        /* Reset password modal */
+        .loading-row td { text-align: center; padding: 40px; color: #94a3b8; font-size: 0.9rem; }
+        .actions-cell { display: flex; gap: 6px; flex-wrap: wrap; }
+    </style>
+}
+
+<div class="admin-layout">
+    <nav class="admin-sidebar">
+        <h2>⚡ Admin</h2>
+        <a href="/admin">Dashboard</a>
+        <a href="/admin/users" class="active">Người dùng</a>
+        <a href="/admin/llm-configs">LLM Configs</a>
+        <a href="/">← Quay lại Chat</a>
+    </nav>
+
+    <main class="admin-main">
+        <div class="page-header">
+            <h1 class="page-title">Quản lý người dùng</h1>
+            <button class="btn-new" onclick="openCreateModal()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Thêm người dùng
+            </button>
+        </div>
+
+        <div class="card">
+            <table id="users-table">
+                <thead>
+                    <tr>
+                        <th>Tên đăng nhập</th>
+                        <th>Họ tên</th>
+                        <th>Email</th>
+                        <th>Vai trò</th>
+                        <th>Trạng thái</th>
+                        <th>Ngày tạo</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody id="users-body">
+                    <tr class="loading-row"><td colspan="7">Đang tải...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </main>
+</div>
+
+<!-- Create User Modal -->
+<div class="modal-overlay" id="create-modal">
+    <div class="modal-box">
+        <h2 class="modal-title">Thêm người dùng mới</h2>
+        <div class="form-group">
+            <label>Tên đăng nhập <span style="color:#dc2626">*</span></label>
+            <input id="new-username" class="form-input" type="text" placeholder="vd: nguyenvana" autocomplete="off" />
+        </div>
+        <div class="form-group">
+            <label>Họ và tên <span class="optional">(tuỳ chọn)</span></label>
+            <input id="new-fullname" class="form-input" type="text" placeholder="vd: Nguyễn Văn A" />
+        </div>
+        <div class="form-group">
+            <label>Email <span class="optional">(tuỳ chọn)</span></label>
+            <input id="new-email" class="form-input" type="email" placeholder="vd: user@example.com" />
+        </div>
+        <div class="form-group">
+            <label>Mật khẩu <span style="color:#dc2626">*</span></label>
+            <input id="new-password" class="form-input" type="password" placeholder="Tối thiểu 6 ký tự" />
+        </div>
+        <div class="form-group">
+            <label>Vai trò</label>
+            <select id="new-role" class="form-input form-select">
+                <option value="User">User</option>
+                <option value="Admin">Admin</option>
+            </select>
+        </div>
+        <p id="create-error" class="err-msg"></p>
+        <div class="modal-actions">
+            <button class="btn-cancel" onclick="closeCreateModal()">Hủy bỏ</button>
+            <button class="btn-submit" onclick="submitCreate()">Tạo tài khoản</button>
+        </div>
+    </div>
+</div>
+
+<!-- Reset Password Modal -->
+<div class="modal-overlay" id="reset-modal">
+    <div class="modal-box">
+        <h2 class="modal-title">Đặt lại mật khẩu</h2>
+        <p style="font-size:.88rem;color:#475569;margin-bottom:16px">Tài khoản: <strong id="reset-username-label"></strong></p>
+        <div class="form-group">
+            <label>Mật khẩu mới <span style="color:#dc2626">*</span></label>
+            <input id="reset-password" class="form-input" type="password" placeholder="Tối thiểu 6 ký tự" />
+        </div>
+        <p id="reset-error" class="err-msg"></p>
+        <div class="modal-actions">
+            <button class="btn-cancel" onclick="closeResetModal()">Hủy bỏ</button>
+            <button class="btn-submit" onclick="submitReset()">Cập nhật</button>
+        </div>
+    </div>
+</div>
+
+<!-- Change Role Modal -->
+<div class="modal-overlay" id="role-modal">
+    <div class="modal-box">
+        <h2 class="modal-title">Thay đổi vai trò</h2>
+        <p style="font-size:.88rem;color:#475569;margin-bottom:16px">Tài khoản: <strong id="role-username-label"></strong></p>
+        <div class="form-group">
+            <label>Vai trò mới</label>
+            <select id="role-select" class="form-input form-select">
+                <option value="User">User</option>
+                <option value="Admin">Admin</option>
+            </select>
+        </div>
+        <p id="role-error" class="err-msg"></p>
+        <div class="modal-actions">
+            <button class="btn-cancel" onclick="closeRoleModal()">Hủy bỏ</button>
+            <button class="btn-submit" onclick="submitRole()">Lưu thay đổi</button>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+let users = [];
+let currentResetId = null;
+let currentRoleId = null;
+
+async function loadUsers() {
+    try {
+        const res = await fetch('/api/admin/users');
+        if (!res.ok) throw new Error('Không thể tải danh sách người dùng');
+        users = await res.json();
+        renderTable();
+    } catch (e) {
+        document.getElementById('users-body').innerHTML =
+            `<tr class="loading-row"><td colspan="7" style="color:#dc2626">${e.message}</td></tr>`;
+    }
+}
+
+function renderTable() {
+    const tbody = document.getElementById('users-body');
+    if (!users.length) {
+        tbody.innerHTML = '<tr class="loading-row"><td colspan="7">Chưa có người dùng nào.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = users.map(u => `
+        <tr>
+            <td><strong>${esc(u.username)}</strong></td>
+            <td>${esc(u.fullName || '—')}</td>
+            <td>${esc(u.email || '—')}</td>
+            <td><span class="badge ${u.role === 'Admin' ? 'badge-admin' : 'badge-user'}">${u.role}</span></td>
+            <td><span class="badge ${u.isActive ? 'badge-active' : 'badge-inactive'}">${u.isActive ? 'Hoạt động' : 'Vô hiệu'}</span></td>
+            <td>${new Date(u.createdAt).toLocaleDateString('vi-VN')}</td>
+            <td><div class="actions-cell">
+                <button class="btn-sm btn-warn" onclick="openRoleModal('${u.id}','${esc(u.username)}','${u.role}')">Vai trò</button>
+                <button class="btn-sm btn-primary" onclick="openResetModal('${u.id}','${esc(u.username)}')">Mật khẩu</button>
+                ${u.isActive
+                    ? `<button class="btn-sm btn-warn" onclick="toggleActive('${u.id}',false)">Vô hiệu</button>`
+                    : `<button class="btn-sm btn-success" onclick="toggleActive('${u.id}',true)">Kích hoạt</button>`}
+                <button class="btn-sm btn-danger" onclick="deleteUser('${u.id}','${esc(u.username)}')">Xóa</button>
+            </div></td>
+        </tr>`).join('');
+}
+
+function esc(s) {
+    return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── Create ──────────────────────────────────────────────────────────────────
+function openCreateModal() {
+    ['new-username','new-fullname','new-email','new-password'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('new-role').value = 'User';
+    showError('create-error', '');
+    document.getElementById('create-modal').classList.add('open');
+    document.getElementById('new-username').focus();
+}
+function closeCreateModal() { document.getElementById('create-modal').classList.remove('open'); }
+
+async function submitCreate() {
+    const username = document.getElementById('new-username').value.trim();
+    const password = document.getElementById('new-password').value;
+    const email = document.getElementById('new-email').value.trim() || null;
+    const fullName = document.getElementById('new-fullname').value.trim() || null;
+    const role = document.getElementById('new-role').value;
+    if (!username) { showError('create-error', 'Tên đăng nhập là bắt buộc'); return; }
+    if (!password || password.length < 6) { showError('create-error', 'Mật khẩu tối thiểu 6 ký tự'); return; }
+    const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password, email, fullName, role })
+    });
+    if (res.ok) { closeCreateModal(); await loadUsers(); }
+    else {
+        const err = await res.json().catch(() => ({}));
+        showError('create-error', err.error || 'Tạo tài khoản thất bại');
+    }
+}
+
+// ── Reset Password ───────────────────────────────────────────────────────────
+function openResetModal(id, username) {
+    currentResetId = id;
+    document.getElementById('reset-username-label').textContent = username;
+    document.getElementById('reset-password').value = '';
+    showError('reset-error', '');
+    document.getElementById('reset-modal').classList.add('open');
+    document.getElementById('reset-password').focus();
+}
+function closeResetModal() { document.getElementById('reset-modal').classList.remove('open'); }
+
+async function submitReset() {
+    const newPassword = document.getElementById('reset-password').value;
+    if (!newPassword || newPassword.length < 6) { showError('reset-error', 'Mật khẩu tối thiểu 6 ký tự'); return; }
+    const res = await fetch(`/api/admin/users/${currentResetId}/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newPassword })
+    });
+    if (res.ok) { closeResetModal(); alert('Đặt lại mật khẩu thành công!'); }
+    else showError('reset-error', 'Đặt lại mật khẩu thất bại');
+}
+
+// ── Change Role ──────────────────────────────────────────────────────────────
+function openRoleModal(id, username, currentRole) {
+    currentRoleId = id;
+    document.getElementById('role-username-label').textContent = username;
+    document.getElementById('role-select').value = currentRole;
+    showError('role-error', '');
+    document.getElementById('role-modal').classList.add('open');
+}
+function closeRoleModal() { document.getElementById('role-modal').classList.remove('open'); }
+
+async function submitRole() {
+    const role = document.getElementById('role-select').value;
+    const res = await fetch(`/api/admin/users/${currentRoleId}/role`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role })
+    });
+    if (res.ok) { closeRoleModal(); await loadUsers(); }
+    else showError('role-error', 'Cập nhật vai trò thất bại');
+}
+
+// ── Toggle Active ────────────────────────────────────────────────────────────
+async function toggleActive(id, active) {
+    const action = active ? 'activate' : 'deactivate';
+    const res = await fetch(`/api/admin/users/${id}/${action}`, { method: 'POST' });
+    if (res.ok) await loadUsers();
+    else alert('Cập nhật trạng thái thất bại');
+}
+
+// ── Delete ───────────────────────────────────────────────────────────────────
+async function deleteUser(id, username) {
+    if (!confirm(`Bạn có chắc muốn xóa tài khoản "${username}"?\nHành động này không thể hoàn tác.`)) return;
+    const res = await fetch(`/api/admin/users/${id}`, { method: 'DELETE' });
+    if (res.ok) await loadUsers();
+    else alert('Xóa tài khoản thất bại');
+}
+
+function showError(id, msg) {
+    const el = document.getElementById(id);
+    el.textContent = msg;
+    el.classList.toggle('show', !!msg);
+}
+
+// Close modals on overlay click
+['create-modal','reset-modal','role-modal'].forEach(id => {
+    document.getElementById(id).addEventListener('click', e => {
+        if (e.target === e.currentTarget) e.currentTarget.classList.remove('open');
+    });
+});
+
+// Enter key in modals
+document.getElementById('new-password').addEventListener('keydown', e => e.key === 'Enter' && submitCreate());
+document.getElementById('reset-password').addEventListener('keydown', e => e.key === 'Enter' && submitReset());
+
+loadUsers();
+</script>
+}

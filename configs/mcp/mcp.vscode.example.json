@@ -1,0 +1,14 @@
+{
+  "servers": {
+    "dmsMcp": {
+      "type": "stdio",
+      "command": "D:\\project\\sample-agent\\.venv\\Scripts\\python.exe",
+      "args": [
+        "D:\\project\\sample-agent\\src\\dms-mcp\\main.py"
+      ],
+      "env": {
+        "DMS_ENGINE_URL": "http://localhost:8080"
+      }
+    }
+  }
+}

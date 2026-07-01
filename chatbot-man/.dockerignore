@@ -1,0 +1,18 @@
+## Build artifacts
+bin/
+obj/
+
+## Environment / secrets
+.env
+
+## SQLite databases
+*.sqlite
+*.db
+
+## Uploaded files (mounted as Docker volume at runtime)
+data/
+
+## VS/Rider
+.vs/
+.idea/
+*.user

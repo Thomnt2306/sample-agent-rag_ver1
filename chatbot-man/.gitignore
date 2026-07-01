@@ -1,0 +1,21 @@
+## DmsEngine .gitignore
+
+# Build outputs
+bin/
+obj/
+
+# VS/Rider user files
+*.user
+*.suo
+.vs/
+.idea/
+
+# Local secrets / env overrides
+.env
+
+# SQLite databases
+*.sqlite
+*.db
+
+# Uploaded document files (runtime data, managed via Docker volume)
+data/dms/uploads/

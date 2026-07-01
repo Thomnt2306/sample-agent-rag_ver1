@@ -1,0 +1,28 @@
+{
+  "name": "sample-agent",
+  "version": "1.0.0",
+  "description": "Kho monorepo nghien cuu va thu nghiem Agentic AI.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dqhuy/sample-agent.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/dqhuy/sample-agent/issues"
+  },
+  "homepage": "https://github.com/dqhuy/sample-agent#readme",
+  "dependencies": {
+    "pptxgenjs": "^4.0.1"
+  }
+}

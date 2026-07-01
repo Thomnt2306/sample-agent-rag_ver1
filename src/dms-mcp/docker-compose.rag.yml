@@ -1,0 +1,95 @@
+# =============================================================================
+# docker-compose.rag.yml
+# Override file — thêm rag-service vào stack hiện có.
+#
+# Cách dùng:
+#   docker compose -f docker-compose.yml -f docker-compose.rag.yml up -d
+#
+# Hoặc merge thủ công vào docker-compose.yml chính.
+# =============================================================================
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # RAG Service — vector search + QA
+  # ---------------------------------------------------------------------------
+  rag-service:
+    build:
+      context: ./src/rag-service
+      dockerfile: Dockerfile
+    image: sample-agent/rag-service:latest
+    container_name: rag-service
+    ports:
+      - "8091:8000"
+    environment:
+      # Embedding
+      EMBEDDING_MODEL: BAAI/bge-m3
+      EMBEDDING_DEVICE: cpu
+      EMBEDDING_BATCH_SIZE: "32"
+
+      # ChromaDB
+      CHROMA_PERSIST_DIR: /app/data/chroma
+      CHROMA_COLLECTION: dms_documents
+
+      # Chunking
+      CHUNK_SIZE: "500"
+      CHUNK_OVERLAP: "80"
+
+      # LLM — Claude API
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      LLM_MODEL: claude-sonnet-4-6
+      LLM_MAX_TOKENS: "1024"
+      LLM_TEMPERATURE: "0.2"
+
+      # Hybrid search — gọi DMS Engine FTS5
+      DMS_ENGINE_URL: http://dms-engine:9090
+      DMS_SERVICE_TOKEN: ${DMS_SERVICE_TOKEN:-}
+
+      # Webhook auth (để trống nếu không cần)
+      WEBHOOK_SECRET: ${RAG_WEBHOOK_SECRET:-}
+
+      LOG_LEVEL: info
+    volumes:
+      - rag-chroma-data:/app/data/chroma
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s   # bge-m3 download model lần đầu ~2-3 phút
+
+  # ---------------------------------------------------------------------------
+  # DMS Engine — thêm RAG config vào environment hiện có
+  # ---------------------------------------------------------------------------
+  dms-engine:
+    environment:
+      # Thêm vào environment block hiện có của dms-engine
+      RagService__BaseUrl: http://rag-service:8000
+      RagService__Enabled: "true"
+      RagService__WebhookSecret: ${RAG_WEBHOOK_SECRET:-}
+
+  # ---------------------------------------------------------------------------
+  # DMS MCP — thêm RAG_SERVICE_URL để dms-mcp gọi được rag-service
+  # ---------------------------------------------------------------------------
+  dms-mcp:
+    environment:
+      RAG_SERVICE_URL: http://rag-service:8000
+      RAG_TIMEOUT: "30"
+
+  # ---------------------------------------------------------------------------
+  # Simple Chatbot — thêm RAG endpoint để chatbot có thể hỏi đáp tài liệu
+  # ---------------------------------------------------------------------------
+  simple-chatbot:
+    environment:
+      RAG_SERVICE_URL: http://rag-service:8000
+
+# =============================================================================
+# Volumes bổ sung
+# =============================================================================
+volumes:
+  rag-chroma-data:
+    driver: local

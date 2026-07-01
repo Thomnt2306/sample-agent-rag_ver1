@@ -1,0 +1,62 @@
+@page
+@model DmsEngine.Pages.Users.CreateUserModel
+@{
+    ViewData["Title"] = "Thêm người dùng";
+    Layout = "_Layout";
+}
+
+<div style="margin-bottom:16px">
+    <a href="/Users" style="color:#1e3a5f;text-decoration:none">← Danh sách người dùng</a>
+</div>
+<h1 class="page-title">➕ Thêm người dùng mới</h1>
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <div class="alert alert-error">@Model.ErrorMessage</div>
+}
+
+<div class="form-card">
+    <form method="post">
+        @Html.AntiForgeryToken()
+
+        <div class="form-group">
+            <label>Tên hiển thị</label>
+            <input asp-for="Input.DisplayName" class="form-control" placeholder="Nguyễn Văn A" />
+        </div>
+
+        <div class="form-group">
+            <label>Email <span style="color:#dc2626">*</span></label>
+            <input asp-for="Input.Email" type="email" class="form-control" placeholder="user@domain.com" required />
+        </div>
+
+        <div class="form-group">
+            <label>Tên đăng nhập <span style="color:#dc2626">*</span></label>
+            <input asp-for="Input.UserName" class="form-control" placeholder="username" required />
+        </div>
+
+        <div class="form-group">
+            <label>Mật khẩu <span style="color:#dc2626">*</span></label>
+            <input asp-for="Input.Password" type="password" class="form-control" required />
+            <div class="form-hint">Tối thiểu 6 ký tự.</div>
+        </div>
+
+        <div class="form-group">
+            <label>Vai trò</label>
+            @foreach (var role in Model.AvailableRoles)
+            {
+                <div style="margin:4px 0">
+                    <label style="font-weight:400;display:flex;gap:8px;align-items:center">
+                        <input type="checkbox" name="Input.SelectedRoles" value="@role"
+                               @(Model.Input.SelectedRoles.Contains(role) ? "checked" : "") />
+                        @role
+                    </label>
+                </div>
+            }
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Tạo người dùng</button>
+            <a href="/Users" class="btn btn-secondary">Hủy</a>
+        </div>
+    </form>
+</div>

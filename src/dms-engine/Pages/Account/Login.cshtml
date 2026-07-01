@@ -1,0 +1,37 @@
+@page
+@model DmsEngine.Pages.Account.LoginModel
+@{
+    ViewData["Title"] = "Đăng nhập";
+    Layout = "_LoginLayout";
+}
+
+<h2 class="login-title">Chào mừng trở lại</h2>
+<p class="login-desc">Đăng nhập để tiếp tục làm việc</p>
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <div class="alert alert-error" role="alert">
+        <span>⚠</span> @Model.ErrorMessage
+    </div>
+}
+
+<form method="post">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="RedirectUri" value="@Model.RedirectUri" />
+
+    <div class="login-field">
+        <label for="Input_EmailOrUsername">Email / Tên đăng nhập</label>
+        <input asp-for="Input.EmailOrUsername" id="Input_EmailOrUsername" type="text"
+               autocomplete="username" class="login-input"
+               placeholder="admin@dms.local" autofocus />
+    </div>
+
+    <div class="login-field">
+        <label for="Input_Password">Mật khẩu</label>
+        <input asp-for="Input.Password" id="Input_Password" type="password"
+               autocomplete="current-password" class="login-input"
+               placeholder="••••••••" />
+    </div>
+
+    <button type="submit" class="login-btn">Đăng nhập</button>
+</form>

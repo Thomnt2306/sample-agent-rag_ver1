@@ -1,0 +1,116 @@
+@page "/documents/register"
+@model DmsEngine.Pages.Documents.RegisterModel
+@{
+    ViewData["Title"] = "Đăng ký văn bản mới";
+}
+
+<a class="back-link" href="/">← Về danh sách</a>
+<h1 class="page-title">Đăng ký văn bản mới</h1>
+
+@if (Model.SuccessId is not null)
+{
+    <div class="alert alert-success">
+        ✅ Đăng ký thành công! <a href="/view/@Model.SuccessId">Xem tài liệu →</a>
+    </div>
+}
+@if (Model.ErrorMessage is not null)
+{
+    <div class="alert alert-error">⚠️ @Model.ErrorMessage</div>
+}
+
+<div class="form-card" style="max-width:720px;">
+    <form method="post" class="form-two-col">
+        @Html.AntiForgeryToken()
+
+        <div class="form-group form-col-full">
+            <label for="doc-number">Số ký hiệu văn bản <span class="required-mark">*</span></label>
+            <input type="text" id="doc-number" name="DocNumber" value="@Model.Input.DocNumber"
+                   class="form-control" placeholder="VD: 01/2024/NQ-HĐND" required />
+        </div>
+
+        <div class="form-group form-col-full">
+            <label for="subject">Trích yếu nội dung</label>
+            <input type="text" id="subject" name="Subject" value="@Model.Input.Subject"
+                   class="form-control" placeholder="Tóm tắt nội dung văn bản..." />
+        </div>
+
+        <div class="form-group">
+            <label for="doc-type">Loại văn bản</label>
+            <select id="doc-type" class="form-control">
+                <option value="">-- Chọn loại văn bản --</option>
+            </select>
+            <input type="hidden" id="doc-type-hidden" name="DocType" value="@Model.Input.DocType" />
+        </div>
+
+        <div class="form-group">
+            <label for="issuing-org">Cơ quan ban hành</label>
+            <input type="text" id="issuing-org" name="IssuingOrg" value="@Model.Input.IssuingOrg"
+                   class="form-control" placeholder="VD: UBND tỉnh Hà Nội" />
+        </div>
+
+        <div class="form-group">
+            <label for="signer">Người ký</label>
+            <input type="text" id="signer" name="Signer" value="@Model.Input.Signer"
+                   class="form-control" placeholder="VD: Nguyễn Văn A" />
+        </div>
+
+        <div class="form-group">
+            <label for="issued-date">Ngày ban hành</label>
+            <input type="date" id="issued-date" name="IssuedDate" value="@Model.Input.IssuedDate"
+                   class="form-control" />
+        </div>
+
+        <div class="form-group">
+            <label for="retention">Thời hạn lưu trữ</label>
+            <select id="retention" name="RetentionPeriod" class="form-control">
+                <option value="">-- Chọn --</option>
+                <option value="10y" selected="@(Model.Input.RetentionPeriod == "10y")">10 năm</option>
+                <option value="20y" selected="@(Model.Input.RetentionPeriod == "20y")">20 năm</option>
+                <option value="50y" selected="@(Model.Input.RetentionPeriod == "50y")">50 năm</option>
+                <option value="permanent" selected="@(Model.Input.RetentionPeriod == "permanent")">Vĩnh viễn</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="dossier-code">Mã hồ sơ</label>
+            <input type="text" id="dossier-code" name="DossierCode" value="@Model.Input.DossierCode"
+                   class="form-control" placeholder="VD: H41.05.0001.HS.0000001" />
+        </div>
+
+        <div class="form-group">
+            <label for="doc-code">Mã tài liệu</label>
+            <input type="text" id="doc-code" name="DocumentCode" value="@Model.Input.DocumentCode"
+                   class="form-control" placeholder="VD: VB-2024-0001" />
+        </div>
+
+        <div class="form-actions form-col-full" style="margin-top:0.5rem;">
+            <button type="submit" class="btn btn-primary">✅ Đăng ký</button>
+            <a href="/" class="btn btn-secondary">Hủy</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+<script>
+(async () => {
+    try {
+        const resp = await fetch('/api/document-types/active');
+        if (!resp.ok) return;
+        const types = await resp.json();
+        const sel = document.getElementById('doc-type');
+        const current = document.getElementById('doc-type-hidden').value;
+        types.forEach(t => {
+            const opt = document.createElement('option');
+            opt.value = t.code; opt.textContent = t.name;
+            if (t.code === current) opt.selected = true;
+            sel.appendChild(opt);
+        });
+        sel.addEventListener('change', () => {
+            document.getElementById('doc-type-hidden').value = sel.value;
+        });
+        sel.name = 'DocType';
+        document.getElementById('doc-type-hidden').name = '';
+    } catch(e) { /* ignore — hidden field will still submit */ }
+})();
+</script>
+}

@@ -1,0 +1,458 @@
+# =============================================================================
+# docker-compose.yml — Agentic AI Demo Stack
+#
+# Services mặc định:
+#   ocr-service      → http://localhost:8090
+#   dms-engine       → http://localhost:9090
+#   chatbot-man      → http://localhost:8080
+#   chatbot-agent    → http://localhost:8082
+#   dms-mcp          → http://localhost:8011/mcp  (Streamable-HTTP MCP transport)
+#   simple-chatbot   → http://localhost:8020
+#
+# Profile observability (docker compose --profile observability up):
+#   langfuse         → http://localhost:3000  (LLM observability dashboard)
+#   langfuse-db      → PostgreSQL 15 (internal, no host port)
+# =============================================================================
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # OCR Service — Phase 1
+  # ---------------------------------------------------------------------------
+  ocr-service:
+    build:
+      context: ./src/ocr-service
+      dockerfile: Dockerfile
+    image: sample-agent/ocr-service:latest
+    container_name: ocr-service
+    ports:
+      - "8090:8000"
+    environment:
+      OCR_ENGINE: ${OCR_ENGINE:-paddle}
+      OCR_DPI: ${OCR_DPI:-200}
+      OCR_CONFIDENCE_THRESHOLD: ${OCR_CONFIDENCE_THRESHOLD:-0.5}
+    volumes:
+      # Persist PaddleOCR model weights — tránh download lại mỗi lần restart
+      - paddleocr-models:/root/.paddlex
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s   # PaddleOCR cần thời gian load model lần đầu
+
+  # ---------------------------------------------------------------------------
+  # DMS Engine — Phase 1 (ASP.NET Core 9)
+  # ---------------------------------------------------------------------------
+  dms-engine:
+    build:
+      context: ./src/dms-engine
+      dockerfile: Dockerfile
+    image: sample-agent/dms-engine:latest
+    container_name: dms-engine
+    ports:
+      - "9090:9090"
+    environment:
+      OCR_ENGINE_URL: http://ocr-service:8000
+      DATA_DIR: /app/data/dms
+      PORT: 9090
+      # JWT Auth — must match chatbot JWT settings
+      Jwt__Secret: change-this-in-production-at-least-32chars!
+      Jwt__Issuer: dms-engine
+      Jwt__Audience: dms-clients
+      AllowedRedirectOrigins__0: http://simple-chatbot:8020
+      AllowedRedirectOrigins__1: http://localhost:8020
+      AllowedRedirectOrigins__2: http://localhost:8080
+      AllowedRedirectOrigins__3: http://chatbot-man:8080
+      CHATBOT_URL: http://simple-chatbot:8020
+    volumes:
+      - ./data/dms:/app/data/dms
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9090/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  # ---------------------------------------------------------------------------
+  # DMS MCP Server — Phase 2 (FastMCP, Streamable-HTTP)
+  # ---------------------------------------------------------------------------
+  dms-mcp:
+    build:
+      context: ./src/dms-mcp
+      dockerfile: Dockerfile
+    image: sample-agent/dms-mcp:latest
+    container_name: dms-mcp
+    ports:
+      - "8011:8011"
+    environment:
+      DMS_ENGINE_URL: http://dms-engine:9090
+      MCP_PORT: 8011
+      # Service-level token for MCP→DMS auth when no per-user token is available
+      DMS_SERVICE_TOKEN: ${DMS_SERVICE_TOKEN:-}
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8011/mcp')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ---------------------------------------------------------------------------
+  # Simple Chatbot (Python Experiment)
+  # ---------------------------------------------------------------------------
+  simple-chatbot:
+    build:
+      context: ./src/experiment/simple-chatbot-python
+      dockerfile: Dockerfile
+    image: sample-agent/simple-chatbot:latest
+    container_name: simple-chatbot
+    ports:
+      - "8020:8020"
+    environment:
+      LLM_BASE_URL: ${CHATBOT_LLM_BASE_URL:-http://host.docker.internal:1234/v1}
+      LLM_API_KEY: ${CHATBOT_LLM_API_KEY:-ollama}
+      LLM_MODEL: ${CHATBOT_LLM_MODEL:-gemma-4-e2b-it}
+      LLM_MAX_TOKENS: ${CHATBOT_LLM_MAX_TOKENS:-2048}
+      LLM_TEMPERATURE: ${CHATBOT_LLM_TEMPERATURE:-0.3}
+      LLM_HISTORY_LIMIT: ${CHATBOT_LLM_HISTORY_LIMIT:-20}
+      MCP_SERVER_URL: ${CHATBOT_MCP_SERVER_URL:-http://dms-mcp:8011/mcp}
+      DB_PATH: data/chatbot.db
+      AGENT_MAX_ITERATIONS: ${CHATBOT_AGENT_MAX_ITERATIONS:-10}
+      AUTH_MODE: ${CHATBOT_AUTH_MODE:-direct}
+      JWT_SECRET: ${CHATBOT_JWT_SECRET:-change-this-in-production-at-least-32chars!}
+      JWT_ALGORITHM: ${CHATBOT_JWT_ALGORITHM:-HS256}
+      JWT_AUDIENCE: ${CHATBOT_JWT_AUDIENCE:-dms-clients}
+      JWT_COOKIE_NAME: ${CHATBOT_JWT_COOKIE_NAME:-dms_token}
+      DMS_ENGINE_URL: ${CHATBOT_DMS_ENGINE_URL:-http://dms-engine:9090}
+      CHATBOT_BASE_URL: ${CHATBOT_BASE_URL:-http://simple-chatbot:8020}
+      HOST: 0.0.0.0
+      PORT: 8020
+      # Langfuse observability — bật khi chạy với --profile observability
+      LANGFUSE_ENABLED: ${LANGFUSE_ENABLED:-true}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-http://langfuse:3000}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-467787f3-8c65-41cd-a046-7e12c9d8ff8a}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-cf0b1bb9-4a55-4261-9830-5ca550702898}
+      # Explicitly set OTLP endpoint to avoid 404s in some SDK versions
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://langfuse:3000/api/public/otel
+    volumes:
+      - chatbot-data:/app/data
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8020/docs')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+
+  # ===========================================================================
+  # Langfuse v3 — LLM observability stack (profile: observability)
+  # Truy cập UI: http://localhost:3000  |  admin@example.com / admin123
+  # MinIO console: http://localhost:9091  |  minio / miniosecret
+  # Khởi động: docker compose --profile observability up -d
+  # ===========================================================================
+
+  # PostgreSQL — Langfuse metadata store
+  langfuse-postgres:
+    image: docker.io/postgres:17
+    container_name: langfuse-postgres
+    profiles: ["observability"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - langfuse-postgres-data:/var/lib/postgresql/data
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  # ClickHouse — analytics / event store
+  langfuse-clickhouse:
+    image: docker.io/clickhouse/clickhouse-server
+    container_name: langfuse-clickhouse
+    profiles: ["observability"]
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+    volumes:
+      - langfuse-clickhouse-data:/var/lib/clickhouse
+      - langfuse-clickhouse-logs:/var/log/clickhouse-server
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 1s
+
+  # MinIO — S3-compatible blob storage for events and media
+  langfuse-minio:
+    image: cgr.dev/chainguard/minio
+    container_name: langfuse-minio
+    profiles: ["observability"]
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: miniosecret
+    ports:
+      - "9090:9000"
+      - "127.0.0.1:9091:9001"
+    volumes:
+      - langfuse-minio-data:/data
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 1s
+      timeout: 5s
+      retries: 5
+      start_period: 1s
+
+  # Redis — queue and cache
+  langfuse-redis:
+    image: docker.io/redis:7
+    container_name: langfuse-redis
+    profiles: ["observability"]
+    command: >
+      --requirepass redissecret
+      --maxmemory-policy noeviction
+    volumes:
+      - langfuse-redis-data:/data
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 10s
+      retries: 10
+
+  # Langfuse background worker — processes ingested trace events
+  langfuse-worker:
+    image: docker.io/langfuse/langfuse-worker:3
+    container_name: langfuse-worker
+    profiles: ["observability"]
+    depends_on:
+      langfuse-postgres:
+        condition: service_healthy
+      langfuse-minio:
+        condition: service_healthy
+      langfuse-redis:
+        condition: service_healthy
+      langfuse-clickhouse:
+        condition: service_healthy
+    environment: &langfuse-env
+      DATABASE_URL: postgresql://postgres:postgres@langfuse-postgres:5432/postgres
+      SALT: dev-salt-change-in-production
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+      TELEMETRY_ENABLED: "false"
+      LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "false"
+      CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+      CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+      LANGFUSE_S3_BATCH_EXPORT_ENABLED: "false"
+      LANGFUSE_S3_BATCH_EXPORT_BUCKET: langfuse
+      LANGFUSE_S3_BATCH_EXPORT_PREFIX: exports/
+      LANGFUSE_S3_BATCH_EXPORT_REGION: auto
+      LANGFUSE_S3_BATCH_EXPORT_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_BATCH_EXPORT_FORCE_PATH_STYLE: "true"
+      REDIS_HOST: langfuse-redis
+      REDIS_PORT: "6379"
+      REDIS_AUTH: redissecret
+    networks:
+      - backend
+    restart: unless-stopped
+
+  # Langfuse web UI + API
+  # container_name: langfuse — chatbot connects to http://langfuse:3000
+  langfuse-web:
+    image: docker.io/langfuse/langfuse:3
+    container_name: langfuse
+    profiles: ["observability"]
+    ports:
+      - "3000:3000"
+    depends_on:
+      langfuse-postgres:
+        condition: service_healthy
+      langfuse-minio:
+        condition: service_healthy
+      langfuse-redis:
+        condition: service_healthy
+      langfuse-clickhouse:
+        condition: service_healthy
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_SECRET: dev-secret-change-in-production
+      NEXTAUTH_URL: http://localhost:3000
+      # Seed: tạo sẵn org/project/user để dùng ngay mà không cần đăng ký
+      LANGFUSE_INIT_ORG_ID: default-org
+      LANGFUSE_INIT_ORG_NAME: "Default Org"
+      LANGFUSE_INIT_PROJECT_ID: default-project
+      LANGFUSE_INIT_PROJECT_NAME: "DMS Chatbot"
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: pk-lf-467787f3-8c65-41cd-a046-7e12c9d8ff8a
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: sk-lf-cf0b1bb9-4a55-4261-9830-5ca550702898
+      LANGFUSE_INIT_USER_EMAIL: admin@example.com
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: admin123
+    networks:
+      - backend
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # AX Chatbot — Production Stack (Phase 2)
+  # chatbot-man  → http://localhost:8080  (ASP.NET Core MVC)
+  # chatbot-agent → internal :8082        (Python FastAPI LangGraph)
+  # chatbot-postgres → internal PostgreSQL
+  # ---------------------------------------------------------------------------
+
+  chatbot-postgres:
+    image: postgres:17
+    container_name: chatbot-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: chatbot
+      POSTGRES_PASSWORD: chatbot
+      POSTGRES_DB: chatbot_db
+    volumes:
+      - chatbot-postgres-data:/var/lib/postgresql/data
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chatbot -d chatbot_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  chatbot-agent:
+    build:
+      context: ./src/chatbot-agent
+      dockerfile: Dockerfile
+    image: sample-agent/chatbot-agent:latest
+    container_name: chatbot-agent
+    ports:
+      - "8082:8082"
+    environment:
+      LOG_LEVEL: info
+      MCP_SERVER_URL: ${CHATBOT_MCP_SERVER_URL:-http://dms-mcp:8011/mcp}
+    
+      HOST: 0.0.0.0
+      PORT: 8020
+
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8082/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  chatbot-man:
+    build:
+      context: ./src/chatbot-man
+      dockerfile: Dockerfile
+    image: sample-agent/chatbot-man:latest
+    container_name: chatbot-man
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: "Host=chatbot-postgres;Port=5432;Database=chatbot_db;Username=chatbot;Password=chatbot"
+      Jwt__Secret: ${CHATBOT_JWT_SECRET:-change-this-in-production-at-least-32chars!}
+      Jwt__Issuer: ax-chatbot
+      Jwt__Audience: ax-chatbot-users
+      AgentUrl: http://chatbot-agent:8082
+      Auth__Mode: remote
+      Auth__DmsEngineUrl: http://dms-engine:9090
+      Auth__LoginEndPoint: /api/auth/login
+      Auth__ChatbotBaseUrl: http://localhost:8080  
+    networks:
+      - backend
+    restart: unless-stopped
+    depends_on:
+      chatbot-postgres:
+        condition: service_healthy
+      chatbot-agent:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  paddleocr-models:
+    driver: local
+  chatbot-data:
+    driver: local
+  chatbot-postgres-data:
+    driver: local
+  langfuse-postgres-data:
+    driver: local
+  langfuse-clickhouse-data:
+    driver: local
+  langfuse-clickhouse-logs:
+    driver: local
+  langfuse-minio-data:
+    driver: local
+  langfuse-redis-data:
+    driver: local
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  backend:
+    driver: bridge

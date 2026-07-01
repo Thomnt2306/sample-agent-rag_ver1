@@ -1,0 +1,14 @@
+taskkill /F /IM "ollama app.exe"
+taskkill /F /IM ollama.exe
+
+
+
+netstat -ano | findstr :11434
+
+
+set CUDA_VISIBLE_DEVICES=0
+set OLLAMA_LLM_LIBRARY=cuda_v12
+set OLLAMA_MAX_LOADED_MODELS=1
+set OLLAMA_SCHED_SPREAD=false
+
+ollama serve

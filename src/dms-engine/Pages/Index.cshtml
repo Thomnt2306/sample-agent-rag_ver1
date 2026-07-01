@@ -1,0 +1,84 @@
+@page
+@model DmsEngine.Pages.IndexModel
+@{
+    ViewData["Title"] = "Quản lý tài liệu";
+    Layout = "_Layout";
+
+    string FormatDate(string? d) =>
+        d is not null && DateOnly.TryParseExact(d, "yyyy-MM-dd", null,
+            System.Globalization.DateTimeStyles.None, out var dt)
+            ? dt.ToString("dd-MM-yyyy")
+            : d ?? "—";
+}
+
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+    <h1 class="page-title" style="margin:0">Quản lý tài liệu</h1>
+    <a href="/documents/register" class="btn btn-primary">✏️ Đăng ký văn bản</a>
+</div>
+
+<!-- Upload Form -->
+<div class="upload-card">
+    <form method="post" enctype="multipart/form-data">
+        <div>
+            <label for="file">Tải lên tệp</label>
+            <input type="file" id="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required />
+        </div>
+        <div>
+            <label for="docType">Loại tài liệu (tùy chọn)</label>
+            <input type="text" id="docType" name="docType" placeholder="quyet_dinh, nghi_quyet…" />
+        </div>
+        <button type="submit" class="btn btn-primary">Tải lên</button>
+    </form>
+    @if (!string.IsNullOrEmpty(Model.UploadError))
+    {
+        <p style="color:#dc2626;font-weight:600;">@Model.UploadError</p>
+    }
+</div>
+
+<!-- Document Table -->
+@if (Model.Documents.Count == 0)
+{
+    <div class="empty-state"><p>Chưa có tài liệu nào. Tải lên hoặc đăng ký văn bản để bắt đầu.</p></div>
+}
+else
+{
+    <table class="doc-table">
+        <thead>
+            <tr>
+                <th>Số ký hiệu</th>
+                <th>Ngày ban hành</th>
+                <th>Trích yếu</th>
+                <th>Loại văn bản</th>
+                <th>Cơ quan ban hành</th>
+                <th>Người ký</th>
+                <th>Tên file</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var doc in Model.Documents)
+            {
+                <tr>
+                    <td class="filename">@(doc.DocNumber ?? "—")</td>
+                    <td>@FormatDate(doc.IssuedDate)</td>
+                    <td style="max-width:260px;white-space:normal;word-break:break-word;">@(doc.Subject ?? "—")</td>
+                    <td>@(doc.DocTypeName ?? doc.DocType ?? "—")</td>
+                    <td>@(doc.IssuingOrg ?? "—")</td>
+                    <td>@(doc.Signer ?? "—")</td>
+                    <td class="filename" style="font-size:0.82rem;color:#6b7280;">@doc.Filename</td>
+                    <td><span class="badge status-@doc.Status">@doc.Status.Replace("_", " ")</span></td>
+                    <td class="actions">
+                        <a href="/view/@doc.Id" class="btn btn-secondary btn-sm">Xem</a>
+                        <form method="post" asp-page-handler="Delete" style="display:inline">
+                            <input type="hidden" name="id" value="@doc.Id" />
+                            <button type="submit" class="btn btn-danger btn-sm"
+                                    onclick="return confirm('Xóa tài liệu này?')">Xóa</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p style="margin-top:10px;color:#6b7280;">Tổng: @Model.Total tài liệu</p>
+}

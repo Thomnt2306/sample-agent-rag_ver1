@@ -1,0 +1,203 @@
+@page "/search"
+@model DmsEngine.Pages.SearchModel
+@{
+    ViewData["Title"] = "Tìm kiếm văn bản";
+    // Pagination query string base (preserves all active filters)
+    string qsBase = "";
+    if (!string.IsNullOrWhiteSpace(Model.Q)) qsBase += $"&q={Uri.EscapeDataString(Model.Q!)}";
+    if (!string.IsNullOrWhiteSpace(Model.DocType)) qsBase += $"&DocType={Uri.EscapeDataString(Model.DocType!)}";
+    if (!string.IsNullOrWhiteSpace(Model.IssuingOrg)) qsBase += $"&IssuingOrg={Uri.EscapeDataString(Model.IssuingOrg!)}";
+    if (!string.IsNullOrWhiteSpace(Model.RetentionPeriod)) qsBase += $"&RetentionPeriod={Uri.EscapeDataString(Model.RetentionPeriod!)}";
+    if (!string.IsNullOrWhiteSpace(Model.IssuedFrom)) qsBase += $"&IssuedFrom={Uri.EscapeDataString(Model.IssuedFrom!)}";
+    if (!string.IsNullOrWhiteSpace(Model.IssuedTo)) qsBase += $"&IssuedTo={Uri.EscapeDataString(Model.IssuedTo!)}";
+    if (!string.IsNullOrWhiteSpace(Model.Status)) qsBase += $"&Status={Uri.EscapeDataString(Model.Status!)}";
+    if (!string.IsNullOrWhiteSpace(Model.Signer)) qsBase += $"&Signer={Uri.EscapeDataString(Model.Signer!)}";
+
+    string FormatDate(string? d) =>
+        d is not null && DateOnly.TryParseExact(d, "yyyy-MM-dd", null,
+            System.Globalization.DateTimeStyles.None, out var dt)
+            ? dt.ToString("dd-MM-yyyy")
+            : d ?? "—";
+}
+
+<h1 class="page-title">Tìm kiếm văn bản</h1>
+
+<section class="search-card">
+    <form method="get" action="/search" id="search-form">
+        <div class="search-row">
+            <div class="search-field" style="flex:1 1 360px;">
+                <label for="search-query">Từ khoá tìm kiếm</label>
+                <input type="search"
+                       id="search-query"
+                       name="q"
+                       value="@Model.Q"
+                       placeholder="Tìm kiếm từ khóa theo trích yếu, số ký hiệu..." />
+            </div>
+            <div style="display:flex;align-items:flex-end;gap:8px;flex-shrink:0;">
+                <button type="submit" class="btn btn-primary">🔍 Tìm kiếm</button>
+                @if (!string.IsNullOrWhiteSpace(Model.Q) || Model.HasFilters)
+                {
+                    <a href="/search" class="btn btn-secondary">✕ Xóa bộ lọc</a>
+                }
+            </div>
+        </div>
+
+        <!-- Advanced filter panel -->
+        <details class="filter-panel" @(Model.HasFilters ? "open" : "")>
+            <summary class="filter-toggle">⚙️ Bộ lọc nâng cao</summary>
+            <div class="filter-grid">
+                <div class="filter-field">
+                    <label for="f-doc-type">Loại văn bản</label>
+                    <select id="f-doc-type" name="DocType">
+                        <option value="">-- Tất cả --</option>
+                    </select>
+                </div>
+                <div class="filter-field">
+                    <label for="f-issuing-org">Cơ quan ban hành</label>
+                    <input type="text" id="f-issuing-org" name="IssuingOrg" value="@Model.IssuingOrg" placeholder="VD: UBND tỉnh..." />
+                </div>
+                <div class="filter-field">
+                    <label for="f-signer">Người ký</label>
+                    <input type="text" id="f-signer" name="Signer" value="@Model.Signer" placeholder="VD: Nguyễn Văn A..." />
+                </div>
+                <div class="filter-field">
+                    <label for="f-retention">Thời hạn lưu trữ</label>
+                    <select id="f-retention" name="RetentionPeriod">
+                        <option value="">-- Tất cả --</option>
+                        <option value="10y" selected="@(Model.RetentionPeriod == "10y")">10 năm</option>
+                        <option value="20y" selected="@(Model.RetentionPeriod == "20y")">20 năm</option>
+                        <option value="50y" selected="@(Model.RetentionPeriod == "50y")">50 năm</option>
+                        <option value="permanent" selected="@(Model.RetentionPeriod == "permanent")">Vĩnh viễn</option>
+                    </select>
+                </div>
+                <div class="filter-field">
+                    <label for="f-status">Trạng thái</label>
+                    <select id="f-status" name="Status">
+                        <option value="">-- Tất cả --</option>
+                        <option value="pending" selected="@(Model.Status == "pending")">Chờ xử lý</option>
+                        <option value="processing" selected="@(Model.Status == "processing")">Đang xử lý</option>
+                        <option value="completed" selected="@(Model.Status == "completed")">Hoàn thành</option>
+                        <option value="needs_review" selected="@(Model.Status == "needs_review")">Cần xem xét</option>
+                        <option value="failed" selected="@(Model.Status == "failed")">Lỗi</option>
+                    </select>
+                </div>
+                <div class="filter-field">
+                    <label for="f-issued-from">Ban hành từ</label>
+                    <input type="date" id="f-issued-from" name="IssuedFrom" value="@Model.IssuedFrom" />
+                </div>
+                <div class="filter-field">
+                    <label for="f-issued-to">Ban hành đến</label>
+                    <input type="date" id="f-issued-to" name="IssuedTo" value="@Model.IssuedTo" />
+                </div>
+            </div>
+        </details>
+    </form>
+
+    @if (Model.WasSearched)
+    {
+        if (!string.IsNullOrEmpty(Model.SearchError))
+        {
+            <p class="search-error">@Model.SearchError</p>
+        }
+        else if (Model.Results.Count > 0)
+        {
+            <p class="search-summary">
+                Tìm thấy <strong>@Model.Total</strong> kết quả.
+            </p>
+        }
+    }
+    else
+    {
+        <p class="search-message">Nhập từ khoá hoặc chọn bộ lọc để tìm kiếm.</p>
+    }
+</section>
+
+@if (Model.WasSearched && string.IsNullOrEmpty(Model.SearchError))
+{
+    @if (Model.Results.Count == 0)
+    {
+        <div class="empty-state"><p>Không tìm thấy văn bản phù hợp.</p></div>
+    }
+    else
+    {
+        <table class="doc-table search-results-table">
+            <thead>
+                <tr>
+                    <th>Số ký hiệu</th>
+                    <th>Ngày ban hành</th>
+                    <th>Trích yếu</th>
+                    <th>Loại văn bản</th>
+                    <th>Cơ quan ban hành</th>
+                    <th>Người ký</th>
+                    <th>Tên file</th>
+                    <th>Trạng thái</th>
+                    <th>Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var result in Model.Results)
+                {
+                    var doc = result.Doc;
+                    <tr>
+                        <td class="filename">@(doc.DocNumber ?? "—")</td>
+                        <td style="white-space:nowrap;">@FormatDate(doc.IssuedDate)</td>
+                        <td class="subject-cell">
+                            @(doc.Subject ?? "—")
+                        </td>
+                        <td>@(doc.DocTypeName ?? doc.DocType ?? "—")</td>
+                        <td>@(doc.IssuingOrg ?? "—")</td>
+                        <td>@(doc.Signer ?? "—")</td>
+                        <td class="filename" style="font-size:0.82rem;color:#6b7280;">
+                            <a href="/view/@doc.Id" target="_blank">@doc.Filename</a>
+                        </td>
+                        <td><span class="badge status-@doc.Status">@doc.Status.Replace("_", " ")</span></td>
+                        <td><a href="/view/@doc.Id" class="btn btn-secondary btn-sm" target="_blank">Xem</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <nav class="pagination-nav" aria-label="Trang kết quả tìm kiếm">
+            @if (Model.HasPrevious)
+            {
+                <a class="pagination-link" href="/search?limit=@Model.Limit&offset=@Model.PreviousOffset@qsBase">← Trước</a>
+            }
+            else
+            {
+                <span class="pagination-link is-disabled">← Trước</span>
+            }
+
+            <span class="pagination-status">Trang @Model.CurrentPage</span>
+
+            @if (Model.HasNext)
+            {
+                <a class="pagination-link" href="/search?limit=@Model.Limit&offset=@Model.NextOffset@qsBase">Sau →</a>
+            }
+            else
+            {
+                <span class="pagination-link is-disabled">Sau →</span>
+            }
+        </nav>
+    }
+}
+
+@section Scripts {
+<script>
+(async () => {
+    try {
+        const resp = await fetch('/api/document-types/active');
+        if (!resp.ok) return;
+        const types = await resp.json();
+        const sel = document.getElementById('f-doc-type');
+        const current = '@Model.DocType';
+        types.forEach(t => {
+            const opt = document.createElement('option');
+            opt.value = t.code;
+            opt.textContent = t.name;
+            if (t.code === current) opt.selected = true;
+            sel.appendChild(opt);
+        });
+    } catch(e) { /* ignore */ }
+})();
+</script>
+}

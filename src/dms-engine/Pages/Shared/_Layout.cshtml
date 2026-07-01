@@ -1,0 +1,78 @@
+@inject DmsEngine.AppConfig AppConfig
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] — DMS Engine</title>
+    <link rel="stylesheet" href="~/css/site.css" />
+</head>
+<body>
+    <!-- ── Top navbar ── -->
+    <nav class="topbar">
+        <span class="topbar-brand">📁 DMS Engine</span>
+        <span class="topbar-subtitle">Document Management System</span>
+        <div class="topbar-account">
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                var displayName = User.FindFirst("display_name")?.Value
+                                  ?? User.Identity.Name
+                                  ?? "User";
+                <span class="account-name">👤 @displayName</span>
+                <form method="post" action="/Account/Logout" style="display:inline">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn-logout">Đăng xuất</button>
+                </form>
+            }
+        </div>
+    </nav>
+
+    <!-- ── Page wrapper (sidebar + content) ── -->
+    <div class="page-wrapper">
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="/" class="sidebar-link @(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/Index") == true || ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/View") == true ? "active" : "")">
+                    <span class="sidebar-icon">📄</span>
+                    <span>Quản lý tài liệu</span>
+                </a>
+                @if (User.IsInRole("DocumentManager") || User.IsInRole("SystemAdmin"))
+                {
+                    <a href="/documents/register" class="sidebar-link @(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/Documents/Register") == true ? "active" : "")">
+                        <span class="sidebar-icon">✏️</span>
+                        <span>Đăng ký tài liệu</span>
+                    </a>
+                }
+                <a href="/search" class="sidebar-link @(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/Search") == true ? "active" : "")">
+                    <span class="sidebar-icon">🔍</span>
+                    <span>Tìm kiếm tài liệu</span>
+                </a>
+                @if (User.IsInRole("SystemAdmin"))
+                {
+                    <a href="/DocumentTypes" class="sidebar-link @(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/DocumentTypes") == true ? "active" : "")">
+                        <span class="sidebar-icon">🗂</span>
+                        <span>Danh mục Loại tài liệu</span>
+                    </a>
+                    <a href="/Users" class="sidebar-link @(ViewContext.RouteData.Values["page"]?.ToString()?.StartsWith("/Users") == true ? "active" : "")">
+                        <span class="sidebar-icon">👥</span>
+                        <span>Quản lý người dùng</span>
+                    </a>
+                }
+                @if (!string.IsNullOrEmpty(AppConfig.ChatbotUrl))
+                {
+                    <a href="@AppConfig.ChatbotUrl" target="_blank" rel="noopener" class="sidebar-link sidebar-link-ai">
+                        <span class="sidebar-icon">🤖</span>
+                        <span>Trợ lý AI - DMS</span>
+                    </a>
+                }
+            </nav>
+        </aside>
+
+        <!-- Main content area -->
+        <main class="main-content">
+            @RenderBody()
+        </main>
+    </div>
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

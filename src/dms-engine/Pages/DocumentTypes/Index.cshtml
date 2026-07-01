@@ -1,0 +1,69 @@
+@page
+@model DmsEngine.Pages.DocumentTypes.DocumentTypesIndexModel
+@{
+    ViewData["Title"] = "Danh mục loại tài liệu";
+    Layout = "_Layout";
+}
+
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+    <h1 class="page-title" style="margin:0">🗂 Danh mục loại tài liệu</h1>
+    <a href="/DocumentTypes/Create" class="btn btn-primary">+ Thêm loại tài liệu</a>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.Message))
+{
+    <div class="alert alert-success">@Model.Message</div>
+}
+
+@if (Model.DocumentTypes.Count == 0)
+{
+    <div class="empty-state"><p>Chưa có loại tài liệu nào.</p></div>
+}
+else
+{
+    <table class="doc-table">
+        <thead>
+            <tr>
+                <th>Mã (code)</th>
+                <th>Tên</th>
+                <th>Mô tả</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var dt in Model.DocumentTypes)
+            {
+                <tr>
+                    <td><code>@dt.Code</code></td>
+                    <td>@dt.Name</td>
+                    <td style="max-width:320px;word-break:break-word;">@(dt.Description ?? "—")</td>
+                    <td>
+                        @if (dt.IsActive)
+                        {
+                            <span class="badge status-completed">Hoạt động</span>
+                        }
+                        else
+                        {
+                            <span class="badge status-failed">Vô hiệu</span>
+                        }
+                    </td>
+                    <td>
+                        <div class="table-actions">
+                            <a href="/DocumentTypes/Edit?id=@dt.Id" class="btn btn-secondary btn-sm">Sửa</a>
+                            @if (!dt.IsActive)
+                            {
+                                <form method="post" asp-page-handler="Delete"
+                                      onsubmit="return confirm('Bạn có chắc muốn xóa loại tài liệu này?')">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@dt.Id" />
+                                    <button type="submit" class="btn btn-danger btn-sm">Xóa</button>
+                                </form>
+                            }
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}

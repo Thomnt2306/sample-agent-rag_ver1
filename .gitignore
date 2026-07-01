@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+
+# Node
+node_modules/
+
+# Env and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# IDE
+.vscode/*.code-workspace
+*.csproj.lscache
+# OS
+.DS_Store
+Thumbs.db
+
+# Project runtime outputs
+logs/*
+!logs/.gitkeep
+
+tmp/*
+!tmp/.gitkeep
+
+# Data artifacts (keep placeholders only)
+data/raw/*
+!data/raw/.gitkeep
+
+data/processed/*
+!data/processed/.gitkeep
+
+data/external/*
+!data/external/.gitkeep
+
+# ignore all data folder
+data/dms/*
+data-sample/*
+
+src/experiment/simple-chatbot-python/data/chatbot.db
+src/dms-engine/Data/dms/dms.sqlite-shm
+src/dms-engine/Data/dms/dms.sqlite-wal
+src/chatbot-man/AXChatbot.Web/Logs/log-*.txt
+src/chatbot-man/AXChatbot.Web/publish/*
+src/chatbot-agent/publish/*
+src/dms-mcp/publish/*

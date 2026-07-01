@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAG Q&A — Hỏi đáp tài liệu thông minh</title>
+  <style>
+    /* ── Reset & base ────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0f1117;
+      --surface:   #1a1d27;
+      --surface2:  #22263a;
+      --border:    #2e334d;
+      --accent:    #6366f1;
+      --accent-h:  #818cf8;
+      --text:      #e2e8f0;
+      --muted:     #64748b;
+      --user-bg:   #1e3a5f;
+      --bot-bg:    #1a1d27;
+      --success:   #22c55e;
+      --warning:   #f59e0b;
+      --error:     #ef4444;
+      --radius:    12px;
+      --font:      'Segoe UI', system-ui, sans-serif;
+    }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Header ──────────────────────────────────────────── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .logo {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--accent), #a78bfa);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+
+    header h1 { font-size: 16px; font-weight: 600; }
+    header p   { font-size: 12px; color: var(--muted); }
+
+    .header-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+
+    #status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background .3s;
+    }
+    #status-dot.ok      { background: var(--success); }
+    #status-dot.error   { background: var(--error); }
+
+    #stats-label { font-size: 12px; color: var(--muted); }
+
+    /* ── Layout ──────────────────────────────────────────── */
+    .layout {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* ── Sidebar ─────────────────────────────────────────── */
+    .sidebar {
+      width: 280px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+
+    .sidebar-section { padding: 16px; border-bottom: 1px solid var(--border); }
+    .sidebar-section h3 { font-size: 11px; font-weight: 600; text-transform: uppercase;
+                          letter-spacing: .06em; color: var(--muted); margin-bottom: 10px; }
+
+    /* Doc filter */
+    #doc-filter {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 8px 10px;
+      font-size: 13px;
+      appearance: none;
+    }
+
+    /* Top-k slider */
+    .slider-row { display: flex; align-items: center; gap: 10px; }
+    #topk-slider { flex: 1; accent-color: var(--accent); }
+    #topk-val { font-size: 13px; min-width: 18px; text-align: right; }
+
+    /* Document list */
+    .doc-list { flex: 1; overflow-y: auto; }
+    .doc-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 16px;
+      cursor: pointer;
+      transition: background .15s;
+      border-bottom: 1px solid var(--border);
+    }
+    .doc-item:hover { background: var(--surface2); }
+    .doc-item.selected { background: rgba(99,102,241,.12); border-left: 3px solid var(--accent); }
+    .doc-icon { font-size: 18px; flex-shrink: 0; }
+    .doc-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .doc-type { font-size: 11px; color: var(--muted); }
+    .doc-empty { padding: 20px 16px; font-size: 13px; color: var(--muted); text-align: center; }
+
+    /* ── Chat pane ───────────────────────────────────────── */
+    .chat-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      scroll-behavior: smooth;
+    }
+
+    /* Welcome screen */
+    .welcome {
+      margin: auto;
+      text-align: center;
+      max-width: 400px;
+    }
+    .welcome .icon { font-size: 48px; margin-bottom: 12px; }
+    .welcome h2 { font-size: 20px; margin-bottom: 8px; }
+    .welcome p  { font-size: 14px; color: var(--muted); line-height: 1.6; }
+
+    /* Message bubbles */
+    .msg {
+      display: flex;
+      gap: 12px;
+      max-width: 800px;
+    }
+    .msg.user { flex-direction: row-reverse; margin-left: auto; }
+
+    .avatar {
+      width: 32px; height: 32px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+    .msg.user .avatar { background: var(--accent); }
+    .msg.bot  .avatar { background: var(--surface2); border: 1px solid var(--border); }
+
+    .bubble {
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      font-size: 14px;
+      line-height: 1.65;
+      max-width: 100%;
+    }
+    .msg.user .bubble { background: var(--user-bg); border-radius: var(--radius) 4px var(--radius) var(--radius); }
+    .msg.bot  .bubble { background: var(--bot-bg); border: 1px solid var(--border); border-radius: 4px var(--radius) var(--radius) var(--radius); }
+
+    /* Sources chips */
+    .sources {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      margin-top: 10px; padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .source-chip {
+      display: flex; align-items: center; gap: 5px;
+      padding: 3px 8px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .source-chip .score {
+      color: var(--accent-h);
+      font-weight: 600;
+    }
+
+    /* Typing indicator */
+    .typing .bubble {
+      display: flex; align-items: center; gap: 5px;
+      padding: 14px 16px;
+    }
+    .dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+      animation: bounce 1.2s infinite ease-in-out;
+    }
+    .dot:nth-child(2) { animation-delay: .15s; }
+    .dot:nth-child(3) { animation-delay: .30s; }
+    @keyframes bounce { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-6px)} }
+
+    /* ── Input area ───────────────────────────────────────── */
+    .input-area {
+      padding: 16px 20px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      transition: border-color .2s;
+    }
+    .input-row:focus-within { border-color: var(--accent); }
+
+    #question {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: 14px;
+      font-family: var(--font);
+      resize: none;
+      max-height: 120px;
+      line-height: 1.5;
+    }
+    #question::placeholder { color: var(--muted); }
+
+    #send-btn {
+      width: 36px; height: 36px;
+      border-radius: 8px;
+      background: var(--accent);
+      border: none;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      transition: background .2s, opacity .2s;
+      color: #fff;
+      font-size: 16px;
+    }
+    #send-btn:hover   { background: var(--accent-h); }
+    #send-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    .input-hint { font-size: 11px; color: var(--muted); margin-top: 8px; text-align: center; }
+
+    /* ── Clear btn ────────────────────────────────────────── */
+    #clear-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--muted);
+      padding: 6px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all .2s;
+    }
+    #clear-btn:hover { background: var(--surface2); color: var(--text); }
+
+    /* ── Scrollbar ────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
+
+    /* ── Responsive ───────────────────────────────────────── */
+    @media (max-width: 640px) {
+      .sidebar { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <div class="logo">🔍</div>
+  <div>
+    <h1>RAG Q&A</h1>
+    <p>Hỏi đáp thông minh từ tài liệu</p>
+  </div>
+  <div class="header-right">
+    <div id="status-dot" title="Trạng thái kết nối RAG Service"></div>
+    <span id="stats-label">Đang kết nối...</span>
+    <button id="clear-btn" title="Xoá lịch sử chat">🗑 Xoá chat</button>
+  </div>
+</header>
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <!-- Settings -->
+    <div class="sidebar-section">
+      <h3>Cài đặt tìm kiếm</h3>
+      <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:6px;">
+        Lọc theo tài liệu
+      </label>
+      <select id="doc-filter">
+        <option value="">— Tất cả tài liệu —</option>
+      </select>
+
+      <div style="margin-top:14px;">
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:6px;">
+          Số đoạn context (top-k)
+        </label>
+        <div class="slider-row">
+          <input type="range" id="topk-slider" min="1" max="10" value="5" />
+          <span id="topk-val">5</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Document list -->
+    <div class="sidebar-section" style="flex:1;overflow:hidden;display:flex;flex-direction:column;padding-bottom:0;">
+      <h3>Tài liệu đã index</h3>
+    </div>
+    <div class="doc-list" id="doc-list">
+      <div class="doc-empty">Đang tải danh sách tài liệu...</div>
+    </div>
+  </aside>
+
+  <!-- Chat -->
+  <div class="chat-pane">
+    <div id="messages">
+      <div class="welcome">
+        <div class="icon">💬</div>
+        <h2>Hỏi gì cũng được!</h2>
+        <p>Đặt câu hỏi bằng tiếng Việt hoặc tiếng Anh về nội dung tài liệu đã upload. Tôi sẽ tìm kiếm và trả lời dựa trên dữ liệu thực tế.</p>
+      </div>
+    </div>
+
+    <div class="input-area">
+      <div class="input-row">
+        <textarea
+          id="question"
+          rows="1"
+          placeholder="Nhập câu hỏi về tài liệu... (Enter để gửi, Shift+Enter xuống dòng)"
+        ></textarea>
+        <button id="send-btn" title="Gửi câu hỏi">➤</button>
+      </div>
+      <div class="input-hint">Powered by Claude + ChromaDB · multilingual-e5-base embedding</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Config ────────────────────────────────────────────────────────
+// RAG_SERVICE_URL và DMS_ENGINE_URL được inject bởi nginx (window.ENV)
+// hoặc dùng giá trị mặc định khi chạy dev trực tiếp.
+const RAG_URL = (window.ENV?.RAG_SERVICE_URL) || 'http://localhost:8100';
+const DMS_URL = (window.ENV?.DMS_ENGINE_URL)  || 'http://localhost:9090';
+
+// ── State ─────────────────────────────────────────────────────────
+let conversationHistory = [];  // [{role, content}]
+let selectedDocId = null;
+
+// ── DOM refs ──────────────────────────────────────────────────────
+const messagesEl = document.getElementById('messages');
+const questionEl = document.getElementById('question');
+const sendBtn    = document.getElementById('send-btn');
+const statusDot  = document.getElementById('status-dot');
+const statsLabel = document.getElementById('stats-label');
+const docFilter  = document.getElementById('doc-filter');
+const docList    = document.getElementById('doc-list');
+const topkSlider = document.getElementById('topk-slider');
+const topkVal    = document.getElementById('topk-val');
+const clearBtn   = document.getElementById('clear-btn');
+
+// ── Helpers ───────────────────────────────────────────────────────
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+            .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+function nl2br(str) {
+  return escapeHtml(str).replace(/\n/g, '<br>');
+}
+
+function docIcon(docType) {
+  const t = (docType || '').toLowerCase();
+  if (t.includes('invoice') || t.includes('hóa đơn')) return '🧾';
+  if (t.includes('contract') || t.includes('hợp đồng')) return '📄';
+  if (t.includes('report') || t.includes('báo cáo'))   return '📊';
+  return '📋';
+}
+
+// ── Health & Stats ────────────────────────────────────────────────
+async function checkHealth() {
+  try {
+    const r = await fetch(`${RAG_URL}/health`);
+    const d = await r.json();
+    if (d.status === 'ok') {
+      statusDot.className = 'ok';
+      const count = d.vector_store?.total_chunks ?? '?';
+      statsLabel.textContent = `${count} chunks đã index`;
+    } else {
+      statusDot.className = 'error';
+      statsLabel.textContent = 'RAG Service lỗi';
+    }
+  } catch {
+    statusDot.className = 'error';
+    statsLabel.textContent = 'Không kết nối được';
+  }
+}
+
+// ── Load documents from DMS Engine ───────────────────────────────
+async function loadDocuments() {
+  try {
+    const r = await fetch(`${DMS_URL}/api/documents?status=done&limit=100`);
+    const data = await r.json();
+    const docs = Array.isArray(data) ? data : (data.items || []);
+
+    // Populate filter dropdown
+    docFilter.innerHTML = '<option value="">— Tất cả tài liệu —</option>';
+    docs.forEach(d => {
+      const id   = d.id || d.doc_id;
+      const name = d.file_name || d.fileName || id;
+      const opt  = document.createElement('option');
+      opt.value = id; opt.textContent = name;
+      docFilter.appendChild(opt);
+    });
+
+    // Populate sidebar list
+    if (docs.length === 0) {
+      docList.innerHTML = '<div class="doc-empty">Chưa có tài liệu nào.<br>Upload tài liệu trong DMS Engine.</div>';
+      return;
+    }
+
+    docList.innerHTML = '';
+    docs.forEach(d => {
+      const id   = d.id || d.doc_id;
+      const name = d.file_name || d.fileName || id;
+      const type = d.doc_type || d.docType || '';
+
+      const item = document.createElement('div');
+      item.className = 'doc-item';
+      item.dataset.id = id;
+      item.innerHTML = `
+        <span class="doc-icon">${docIcon(type)}</span>
+        <div style="min-width:0">
+          <div class="doc-name" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
+          ${type ? `<div class="doc-type">${escapeHtml(type)}</div>` : ''}
+        </div>`;
+
+      item.addEventListener('click', () => {
+        document.querySelectorAll('.doc-item').forEach(el => el.classList.remove('selected'));
+        item.classList.add('selected');
+        selectedDocId = id;
+        docFilter.value = id;
+        questionEl.focus();
+      });
+      docList.appendChild(item);
+    });
+  } catch (e) {
+    docList.innerHTML = `<div class="doc-empty" style="color:var(--error)">Lỗi tải danh sách:<br>${e.message}</div>`;
+  }
+}
+
+// ── Render messages ───────────────────────────────────────────────
+function removeWelcome() {
+  const welcome = messagesEl.querySelector('.welcome');
+  if (welcome) welcome.remove();
+}
+
+function appendMessage(role, content, sources = []) {
+  removeWelcome();
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+
+  const avatar = role === 'user' ? '👤' : '🤖';
+  let sourcesHtml = '';
+  if (sources && sources.length) {
+    const chips = sources.map(s => {
+      const name  = s.file_name || s.doc_type || s.doc_id || 'Tài liệu';
+      const score = s.score != null ? `<span class="score">${(s.score * 100).toFixed(0)}%</span>` : '';
+      return `<span class="source-chip">📎 ${escapeHtml(name)} ${score}</span>`;
+    }).join('');
+    sourcesHtml = `<div class="sources">${chips}</div>`;
+  }
+
+  div.innerHTML = `
+    <div class="avatar">${avatar}</div>
+    <div class="bubble">${nl2br(content)}${sourcesHtml}</div>`;
+
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  return div;
+}
+
+function showTyping() {
+  removeWelcome();
+  const div = document.createElement('div');
+  div.className = 'msg bot typing';
+  div.id = 'typing-indicator';
+  div.innerHTML = `
+    <div class="avatar">🤖</div>
+    <div class="bubble">
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+    </div>`;
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function removeTyping() {
+  document.getElementById('typing-indicator')?.remove();
+}
+
+// ── Send question ─────────────────────────────────────────────────
+async function sendQuestion() {
+  const q = questionEl.value.trim();
+  if (!q) return;
+
+  sendBtn.disabled = true;
+  questionEl.value = '';
+  questionEl.style.height = 'auto';
+
+  // Hiển thị câu hỏi người dùng
+  appendMessage('user', q);
+
+  // Thêm vào history
+  conversationHistory.push({ role: 'user', content: q });
+
+  showTyping();
+
+  try {
+    const payload = {
+      question: q,
+      top_k: parseInt(topkSlider.value),
+      doc_id_filter: docFilter.value || null,
+      conversation_history: conversationHistory.slice(-6),
+    };
+
+    const r = await fetch(`${RAG_URL}/query`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
+    const data = await r.json();
+
+    removeTyping();
+    appendMessage('bot', data.answer, data.sources);
+
+    // Thêm response vào history (chỉ text, không kèm context để tránh dài)
+    conversationHistory.push({ role: 'assistant', content: data.answer });
+
+    // Giữ tối đa 20 lượt
+    if (conversationHistory.length > 20) {
+      conversationHistory = conversationHistory.slice(-20);
+    }
+
+    // Cập nhật stats
+    checkHealth();
+
+  } catch (e) {
+    removeTyping();
+    appendMessage('bot', `⚠️ Lỗi: ${e.message}\n\nVui lòng kiểm tra RAG Service đang chạy tại ${RAG_URL}`);
+  } finally {
+    sendBtn.disabled = false;
+    questionEl.focus();
+  }
+}
+
+// ── Event listeners ───────────────────────────────────────────────
+questionEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendQuestion();
+  }
+});
+
+questionEl.addEventListener('input', () => {
+  questionEl.style.height = 'auto';
+  questionEl.style.height = Math.min(questionEl.scrollHeight, 120) + 'px';
+});
+
+sendBtn.addEventListener('click', sendQuestion);
+
+topkSlider.addEventListener('input', () => { topkVal.textContent = topkSlider.value; });
+
+docFilter.addEventListener('change', () => {
+  selectedDocId = docFilter.value || null;
+  document.querySelectorAll('.doc-item').forEach(el => {
+    el.classList.toggle('selected', el.dataset.id === selectedDocId);
+  });
+});
+
+clearBtn.addEventListener('click', () => {
+  conversationHistory = [];
+  messagesEl.innerHTML = `
+    <div class="welcome">
+      <div class="icon">💬</div>
+      <h2>Đã xoá lịch sử!</h2>
+      <p>Bắt đầu cuộc trò chuyện mới bằng cách đặt câu hỏi bên dưới.</p>
+    </div>`;
+});
+
+// ── Init ──────────────────────────────────────────────────────────
+checkHealth();
+loadDocuments();
+setInterval(checkHealth, 30_000);  // Kiểm tra health mỗi 30s
+</script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+@page
+@model DmsEngine.Pages.Users.UsersIndexModel
+@{
+    ViewData["Title"] = "Quản lý người dùng";
+    Layout = "_Layout";
+}
+
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+    <h1 class="page-title" style="margin:0">👥 Quản lý người dùng</h1>
+    <a href="/Users/Create" class="btn btn-primary">+ Thêm người dùng</a>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.SuccessMessage))
+{
+    <div class="alert alert-success">@Model.SuccessMessage</div>
+}
+
+@if (Model.Users.Count == 0)
+{
+    <div class="empty-state"><p>Chưa có người dùng nào.</p></div>
+}
+else
+{
+    <table class="users-table">
+        <thead>
+            <tr>
+                <th>Tên hiển thị</th>
+                <th>Email</th>
+                <th>Tên đăng nhập</th>
+                <th>Vai trò</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var u in Model.Users)
+            {
+                <tr>
+                    <td>@u.DisplayName</td>
+                    <td>@u.Email</td>
+                    <td>@u.UserName</td>
+                    <td>
+                        @foreach (var role in u.Roles)
+                        {
+                            <span class="role-badge">@role</span>
+                        }
+                    </td>
+                    <td>
+                        @if (u.IsActive)
+                        {
+                            <span class="status-active">✔ Hoạt động</span>
+                        }
+                        else
+                        {
+                            <span class="status-inactive">✘ Bị khóa</span>
+                        }
+                    </td>
+                    <td>
+                        <div class="table-actions">
+                            <a href="/Users/Edit?id=@u.Id" class="btn btn-secondary btn-sm">Sửa</a>
+                            @if (u.Id != Model.CurrentUserId)
+                            {
+                                <form method="post" asp-page-handler="ToggleActive"
+                                      onsubmit="return confirm('Bạn có chắc muốn @(u.IsActive ? "khóa" : "mở khóa") tài khoản này?')">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@u.Id" />
+                                    <button type="submit" class="btn @(u.IsActive ? "btn-danger" : "btn-secondary") btn-sm">
+                                        @(u.IsActive ? "Khóa" : "Mở khóa")
+                                    </button>
+                                </form>
+                            }
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}

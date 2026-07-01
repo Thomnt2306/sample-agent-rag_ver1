@@ -1,0 +1,20 @@
+# Web framework
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+python-multipart==0.0.18
+
+# Settings
+pydantic-settings==2.7.0
+
+# Embedding
+sentence-transformers==3.3.1
+torch==2.5.1          # CPU-only; xoá dòng này nếu muốn cài GPU variant riêng
+
+# Vector DB
+chromadb==0.5.23
+
+# LLM
+anthropic==0.40.0
+
+# HTTP client (hybrid search gọi DMS Engine)
+httpx==0.28.1

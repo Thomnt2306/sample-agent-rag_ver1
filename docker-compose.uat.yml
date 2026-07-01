@@ -1,0 +1,145 @@
+# =============================================================================
+# docker-compose.yml — Agentic AI Demo Stack
+#
+# Services mặc định:
+#   ocr-service      → http://localhost:8090
+#   dms-engine       → http://localhost:8080
+#   dms-mcp          → http://localhost:8011/mcp  (Streamable-HTTP MCP transport)
+#   simple-chatbot   → http://localhost:8020
+#
+# Profile observability (docker compose --profile observability up):
+#   langfuse         → http://localhost:3000  (LLM observability dashboard)
+#   langfuse-db      → PostgreSQL 15 (internal, no host port)
+# =============================================================================
+
+services:
+
+
+  # ---------------------------------------------------------------------------
+  # DMS MCP Server — Phase 2 (FastMCP, Streamable-HTTP)
+  # ---------------------------------------------------------------------------
+  dms-mcp:
+    build:
+      context: ./src/dms-mcp
+      dockerfile: Dockerfile
+    image: sample-agent/dms-mcp:latest
+    container_name: dms-mcp
+    ports:
+      - "8011:8011"
+    environment:
+      DMS_ENGINE_URL: http://192.170.13.81:8242
+      MCP_PORT: 8011
+      # Service-level token for MCP→DMS auth when no per-user token is available
+      DMS_SERVICE_TOKEN: ${DMS_SERVICE_TOKEN:-}
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8011/mcp')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  
+  # ---------------------------------------------------------------------------
+  # AX Chatbot — Production Stack (Phase 2)
+  # chatbot-man  → http://localhost:8081  (ASP.NET Core MVC)
+  # chatbot-agent → internal :8082        (Python FastAPI LangGraph)
+  # chatbot-postgres → internal PostgreSQL
+  # ---------------------------------------------------------------------------
+
+  chatbot-postgres:
+    image: postgres:17
+    container_name: chatbot-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: chatbot
+      POSTGRES_PASSWORD: chatbot
+      POSTGRES_DB: chatbot_db
+    volumes:
+      - chatbot-postgres-data:/var/lib/postgresql/data
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chatbot -d chatbot_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  chatbot-agent:
+    build:
+      context: ./src/chatbot-agent
+      dockerfile: Dockerfile
+    image: sample-agent/chatbot-agent:latest
+    container_name: chatbot-agent
+    ports:
+      - "8082:8082"
+    environment:
+      LOG_LEVEL: INFO
+      HOST: 0.0.0.0
+      PORT: 8020
+      MCP_SERVER_URL: http://dms-mcp:8011/mcp
+     
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8082/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  chatbot-man:
+    build:
+      context: ./src/chatbot-man
+      dockerfile: Dockerfile
+    image: sample-agent/chatbot-man:latest
+    container_name: chatbot-man
+    ports:
+      - "8081:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: "Host=chatbot-postgres;Port=5432;Database=chatbot_db;Username=chatbot;Password=chatbot"
+      Jwt__Secret: Khli8ELggdwO0EpFyrsjGA8dfM4mmglB
+      Jwt__Issuer: ax-chatbot
+      Jwt__Audience: ax-chatbot-users
+      AgentUrl: http://chatbot-agent:8082
+      Auth__Mode: remote
+      Auth__DmsEngineUrl: http://192.170.13.81:8161
+      Auth__LoginEndPoint: /api/common/get-token
+      Auth__ChatbotBaseUrl: http://localhost:8081  
+    networks:
+      - backend
+    restart: unless-stopped
+    depends_on:
+      chatbot-postgres:
+        condition: service_healthy
+      chatbot-agent:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  chatbot-postgres-data:
+    driver: local
+
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  backend:
+    driver: bridge

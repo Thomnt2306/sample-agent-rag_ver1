@@ -1,0 +1,58 @@
+@page
+@model DmsEngine.Pages.Users.EditUserModel
+@{
+    ViewData["Title"] = "Sửa người dùng";
+    Layout = "_Layout";
+}
+
+<div style="margin-bottom:16px">
+    <a href="/Users" style="color:#1e3a5f;text-decoration:none">← Danh sách người dùng</a>
+</div>
+<h1 class="page-title">✏️ Sửa người dùng</h1>
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <div class="alert alert-error">@Model.ErrorMessage</div>
+}
+
+<div class="form-card">
+    <form method="post">
+        @Html.AntiForgeryToken()
+        <input type="hidden" asp-for="UserId" />
+
+        <div class="form-group">
+            <label>Tên hiển thị</label>
+            <input asp-for="Input.DisplayName" class="form-control" />
+        </div>
+
+        <div class="form-group">
+            <label>Email</label>
+            <input asp-for="Input.Email" type="email" class="form-control" />
+        </div>
+
+        <div class="form-group">
+            <label>Vai trò</label>
+            @foreach (var role in Model.AvailableRoles)
+            {
+                <div style="margin:4px 0">
+                    <label style="font-weight:400;display:flex;gap:8px;align-items:center">
+                        <input type="checkbox" name="Input.SelectedRoles" value="@role"
+                               @(Model.Input.SelectedRoles.Contains(role) ? "checked" : "") />
+                        @role
+                    </label>
+                </div>
+            }
+        </div>
+
+        <div class="form-group">
+            <label>Đặt lại mật khẩu <span style="color:#6b7280;font-weight:400">(để trống nếu không thay đổi)</span></label>
+            <input asp-for="Input.NewPassword" type="password" class="form-control"
+                   placeholder="Mật khẩu mới..." />
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
+            <a href="/Users" class="btn btn-secondary">Hủy</a>
+        </div>
+    </form>
+</div>

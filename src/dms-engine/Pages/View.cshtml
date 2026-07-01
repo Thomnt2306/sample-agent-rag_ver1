@@ -1,0 +1,456 @@
+@page "/view/{id}"
+@model DmsEngine.Pages.ViewModel
+@{
+    ViewData["Title"] = Model.Document?.Filename ?? "View Document";
+    Layout = "_Layout";
+    var doc = Model.Document;
+    var isPending = doc is not null && (doc.Status is "pending" or "processing");
+
+    string FormatDate(string? d) =>
+        d is not null && DateOnly.TryParseExact(d, "yyyy-MM-dd", null,
+            System.Globalization.DateTimeStyles.None, out var dt)
+            ? dt.ToString("dd-MM-yyyy")
+            : d ?? "—";
+
+    // Title: "{DocTypeName} số {DocNumber} của {IssuingOrg}: {Subject}"
+    string DocTitle = "";
+    if (doc is not null)
+    {
+        var parts = new System.Text.StringBuilder();
+        if (!string.IsNullOrWhiteSpace(doc.DocTypeName ?? doc.DocType))
+            parts.Append(doc.DocTypeName ?? doc.DocType);
+        if (!string.IsNullOrWhiteSpace(doc.DocNumber))
+            parts.Append(parts.Length > 0 ? $" số {doc.DocNumber}" : doc.DocNumber);
+        if (!string.IsNullOrWhiteSpace(doc.IssuingOrg))
+            parts.Append(parts.Length > 0 ? $" của {doc.IssuingOrg}" : doc.IssuingOrg);
+        if (!string.IsNullOrWhiteSpace(doc.Subject))
+            parts.Append(parts.Length > 0 ? $": {doc.Subject}" : doc.Subject);
+        DocTitle = parts.ToString();
+    }
+}
+
+<a class="back-link" href="/">← Về danh sách</a>
+
+@if (doc is null)
+{
+    <p style="color:#dc2626;font-weight:600;">Document not found.</p>
+}
+else
+{
+    @if (!string.IsNullOrEmpty(DocTitle))
+    {
+        <h1 class="doc-main-title" style="font-size:1.1rem;font-weight:700;color:#1e3a5f;margin-bottom:14px;line-height:1.5;">@DocTitle</h1>
+    }
+    @if (isPending)
+    {
+        <div class="processing-notice" id="processing-notice">
+            ⏳ OCR is in progress (<strong id="ocr-status-inline">@doc.Status</strong>). Updating automatically…
+        </div>
+    }
+
+    <div class="viewer-layout">
+        <!-- LEFT PANE: document preview -->
+        <div class="viewer-pane">
+            <div class="pane-header">📄 Document Preview</div>
+            <div class="pane-body">
+                @if (doc.FilePath is null)
+                {
+                    <div style="text-align:center;padding:2rem;color:#6b7280;">
+                        <p>📭 Tài liệu này chưa có tệp đính kèm.</p>
+                    </div>
+                }
+                else if (doc.MimeType == "application/pdf")
+                {
+                    <div id="pdf-viewer" style="overflow-y:auto;max-height:75vh;"></div>
+                    <div style="margin-top:8px;text-align:center;">
+                        <a href="/api/documents/@doc.Id/file" download="@doc.Filename" class="btn btn-secondary">
+                            ⬇ Download PDF
+                        </a>
+                    </div>
+                }
+                else
+                {
+                    <img src="/api/documents/@doc.Id/file" alt="Document image" />
+                }
+            </div>
+        </div>
+
+        <!-- RIGHT PANE: metadata + text -->
+        <div class="viewer-pane">
+            <div class="pane-header">🗂 Metadata &amp; Extracted Text</div>
+            <div class="pane-body">
+                <table class="meta-table">
+                    <tr><th>ID</th><td>@doc.Id</td></tr>
+                    <tr><th>Filename</th><td>@doc.Filename</td></tr>
+                    <tr><th>Type</th><td>@(doc.DocType ?? "—")</td></tr>
+                    <tr><th>MIME</th><td>@doc.MimeType</td></tr>
+                    <tr>
+                        <th>Status</th>
+                        <td><span id="status-badge" class="badge status-@doc.Status">@doc.Status.Replace("_", " ")</span></td>
+                    </tr>
+                    <tr>
+                        <th>Confidence</th>
+                        <td id="confidence-cell">@(doc.Confidence.HasValue ? doc.Confidence.Value.ToString("P1") : "—")</td>
+                    </tr>
+                    <tr><th>Created</th><td>@doc.CreatedAt</td></tr>
+                    <tr><th>Updated</th><td id="updated-cell">@doc.UpdatedAt</td></tr>
+                </table>
+
+                <!-- Task 5.5: Thông tin lưu trữ TT02/2019 -->
+                <div class="section-title" style="margin-top:1.2rem;">
+                    📁 Thông tin lưu trữ
+                    @if (Model.CanEdit)
+                    {
+                        <!-- Task 5.7: Only DocumentManager/SystemAdmin see edit button -->
+                        <button id="archive-edit-btn" class="btn btn-secondary btn-sm" onclick="toggleArchiveEdit(true)" style="float:right;font-size:0.78rem;">✏️ Sửa</button>
+                        <button id="archive-cancel-btn" class="btn btn-secondary btn-sm" onclick="toggleArchiveEdit(false)" style="float:right;font-size:0.78rem;display:none;margin-right:4px;">Hủy</button>
+                        <button id="archive-save-btn" class="btn btn-primary btn-sm" onclick="saveArchiveInfo()" style="float:right;font-size:0.78rem;display:none;margin-right:4px;">💾 Lưu</button>
+                    }
+                </div>
+                <!-- View mode -->
+                <table class="meta-table" id="archive-view">
+                    <tr><th>Mã hồ sơ</th><td>@(doc.DossierCode ?? "—")</td></tr>
+                    <tr><th>Mã tài liệu</th><td>@(doc.DocumentCode ?? "—")</td></tr>
+                    <tr><th>Số ký hiệu</th><td>@(doc.DocNumber ?? "—")</td></tr>
+                    <tr><th>Ngày ban hành</th><td>@FormatDate(doc.IssuedDate)</td></tr>
+                    <tr><th>Cơ quan ban hành</th><td>@(doc.IssuingOrg ?? "—")</td></tr>
+                    <tr><th>Người ký</th><td>@(doc.Signer ?? "—")</td></tr>
+                    <tr><th>Trích yếu</th><td><span class="subject-highlight">@(doc.Subject ?? "—")</span></td></tr>
+                    <tr><th>Thời hạn lưu trữ</th><td>
+                        @(doc.RetentionPeriod switch {
+                            "10y" => "10 năm", "20y" => "20 năm", "50y" => "50 năm",
+                            "permanent" => "Vĩnh viễn", _ => "—"
+                        })
+                    </td></tr>
+                    <tr><th>Loại văn bản</th><td id="doc-type-name-cell">@(doc.DocTypeName ?? doc.DocType ?? "—")</td></tr>
+                </table>
+                <!-- Task 5.6: Inline edit form (hidden by default) -->
+                @if (Model.CanEdit)
+                {
+                    <div id="archive-edit-form" style="display:none;margin-top:0.5rem;">
+                        <table class="meta-table">
+                            <tr><th>Mã hồ sơ</th><td><input id="e-dossier-code" class="edit-input" value="@(doc.DossierCode ?? "")" /></td></tr>
+                            <tr><th>Mã tài liệu</th><td><input id="e-document-code" class="edit-input" value="@(doc.DocumentCode ?? "")" /></td></tr>
+                            <tr><th>Số ký hiệu</th><td><input id="e-doc-number" class="edit-input" value="@(doc.DocNumber ?? "")" /></td></tr>
+                            <tr><th>Ngày ban hành</th><td><input id="e-issued-date" type="date" class="edit-input" value="@(doc.IssuedDate ?? "")" /></td></tr>
+                            <tr><th>Cơ quan ban hành</th><td><input id="e-issuing-org" class="edit-input" value="@(doc.IssuingOrg ?? "")" /></td></tr>
+                            <tr><th>Người ký</th><td><input id="e-signer" class="edit-input" value="@(doc.Signer ?? "")" /></td></tr>
+                            <tr><th>Trích yếu</th><td><input id="e-subject" class="edit-input" value="@(doc.Subject ?? "")" /></td></tr>
+                            <tr><th>Thời hạn lưu trữ</th><td>
+                                <select id="e-retention" class="edit-input">
+                                    <option value="">-- Chọn --</option>
+                                    <option value="10y" selected="@(doc.RetentionPeriod == "10y")">10 năm</option>
+                                    <option value="20y" selected="@(doc.RetentionPeriod == "20y")">20 năm</option>
+                                    <option value="50y" selected="@(doc.RetentionPeriod == "50y")">50 năm</option>
+                                    <option value="permanent" selected="@(doc.RetentionPeriod == "permanent")">Vĩnh viễn</option>
+                                </select>
+                            </td></tr>
+                            <tr><th>Loại văn bản</th><td>
+                                <select id="e-doc-type" class="edit-input">
+                                    <option value="">-- Chọn --</option>
+                                    <!-- Populated by JS from /api/document-types/active -->
+                                </select>
+                            </td></tr>
+                        </table>
+                        <span id="archive-save-status" style="font-size:0.8rem;color:#6b7280;"></span>
+                    </div>
+                }
+
+                <!-- Task 5b.3: File upload section when no file yet -->
+                @if (doc.FilePath is null && Model.CanEdit)
+                {
+                    <div class="section-title" style="margin-top:1.2rem;">📎 Đính kèm tệp</div>
+                    <div id="file-upload-section">
+                        <p style="font-size:0.85rem;color:#6b7280;margin-bottom:8px;">Tài liệu này chưa có tệp đính kèm. Tải lên để chạy OCR.</p>
+                        <form id="file-upload-form" enctype="multipart/form-data">
+                            <input type="file" id="file-input" name="file" accept=".pdf,.jpg,.jpeg,.png,.tiff,.tif" style="margin-bottom:8px;" />
+                            <br />
+                            <button type="button" class="btn btn-primary" onclick="uploadFile()">⬆️ Tải lên & chạy OCR</button>
+                            <span id="file-upload-status" style="font-size:0.8rem;color:#6b7280;margin-left:8px;"></span>
+                        </form>
+                    </div>
+                }
+
+                <!-- Task 5b.4: Re-run OCR button for failed/completed documents -->
+                @if (doc.FilePath is not null && Model.CanEdit && (doc.Status is "failed" or "completed" or "needs_review"))
+                {
+                    <div style="margin-top:0.8rem;">
+                        <button class="btn btn-secondary" onclick="rerunOcr()">↺ Chạy lại OCR</button>
+                        <span id="rerun-status" style="font-size:0.8rem;color:#6b7280;margin-left:8px;"></span>
+                    </div>
+                }
+
+                <div id="entities-section" style="@(string.IsNullOrWhiteSpace(doc.Entities) ? "display:none" : "")">
+                    <div class="section-title">Entities</div>
+                    <pre id="entities-content" class="entities-json">@doc.Entities</pre>
+                </div>
+
+                <div class="section-title">Extracted Text</div>
+                <div id="extracted-text-container">
+                    <textarea id="extracted-text-textarea"
+                              rows="15"
+                              style="width:100%;box-sizing:border-box;font-size:0.85rem;font-family:monospace;padding:8px;border:1px solid #d1d5db;border-radius:6px;resize:vertical;"
+                              placeholder="@(isPending ? "Extraction in progress…" : "No text extracted. Enter extracted text here.")"
+                              @(Model.CanEdit ? "" : "readonly")>@(doc.ExtractedText ?? "")</textarea>
+                    @if (Model.CanEdit)
+                    {
+                        <div style="display:flex;align-items:center;gap:10px;margin-top:6px;">
+                            <button id="extracted-text-save-btn" class="btn btn-primary" onclick="saveExtractedText()">💾 Cập nhật toàn văn</button>
+                            <span id="extracted-text-save-status" style="font-size:0.8rem;color:#6b7280;"></span>
+                        </div>
+                    }
+                </div>
+
+                <div class="section-title" style="margin-top:1.2rem;">Summarized Text</div>
+                <div id="summary-section">
+                    <textarea id="summary-textarea"
+                              rows="6"
+                              style="width:100%;box-sizing:border-box;font-size:0.85rem;font-family:inherit;padding:8px;border:1px solid #d1d5db;border-radius:6px;resize:vertical;"
+                              placeholder="No summary yet. Enter a summary and click Save.">@(doc.SummarizedText ?? "")</textarea>
+                    <div style="display:flex;align-items:center;gap:10px;margin-top:6px;">
+                        <button id="summary-save-btn" class="btn btn-primary" onclick="saveSummary()">💾 Save Summary</button>
+                        <span id="summary-save-status" style="font-size:0.8rem;color:#6b7280;"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const docId = '@doc.Id';
+
+            // ── Summary save ────────────────────────────────────────────────
+            window.saveSummary = async function () {
+                const text = document.getElementById('summary-textarea').value;
+                const btn = document.getElementById('summary-save-btn');
+                const status = document.getElementById('summary-save-status');
+                btn.disabled = true; status.textContent = 'Saving…'; status.style.color = '#6b7280';
+                try {
+                    const res = await fetch('/api/documents/' + docId + '/summary', {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ summarized_text: text || null })
+                    });
+                    status.textContent = res.ok ? '✓ Saved' : '✗ Error: ' + res.status;
+                    status.style.color = res.ok ? '#16a34a' : '#dc2626';
+                } catch { status.textContent = '✗ Network error'; status.style.color = '#dc2626'; }
+                finally { btn.disabled = false; setTimeout(() => { status.textContent = ''; }, 4000); }
+            };
+
+            // ── Extracted Text save ─────────────────────────────────────────
+            window.saveExtractedText = async function () {
+                const text = document.getElementById('extracted-text-textarea').value;
+                const btn = document.getElementById('extracted-text-save-btn');
+                const status = document.getElementById('extracted-text-save-status');
+                if (!btn) return;
+                btn.disabled = true; status.textContent = 'Đang lưu…'; status.style.color = '#6b7280';
+                try {
+                    const res = await fetch('/api/documents/' + docId + '/extracted-text', {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ extracted_text: text || null })
+                    });
+                    status.textContent = res.ok ? '✓ Đã cập nhật toàn văn' : '✗ Lỗi: ' + res.status;
+                    status.style.color = res.ok ? '#16a34a' : '#dc2626';
+                } catch { status.textContent = '✗ Lỗi kết nối'; status.style.color = '#dc2626'; }
+                finally { btn.disabled = false; setTimeout(() => { status.textContent = ''; }, 4000); }
+            };
+
+            // ── Archive info inline edit (Task 5.6) ─────────────────────────
+            window.toggleArchiveEdit = function (show) {
+                document.getElementById('archive-view').style.display = show ? 'none' : '';
+                document.getElementById('archive-edit-form').style.display = show ? '' : 'none';
+                document.getElementById('archive-edit-btn').style.display = show ? 'none' : '';
+                document.getElementById('archive-save-btn').style.display = show ? '' : 'none';
+                document.getElementById('archive-cancel-btn').style.display = show ? '' : 'none';
+                if (show) loadDocTypeOptions();
+            };
+
+            async function loadDocTypeOptions() {
+                try {
+                    const resp = await fetch('/api/document-types/active');
+                    if (!resp.ok) return;
+                    const types = await resp.json();
+                    const sel = document.getElementById('e-doc-type');
+                    const current = '@(doc.DocType ?? "")';
+                    // Clear existing dynamic options (keep first "--Chọn--")
+                    while (sel.options.length > 1) sel.remove(1);
+                    types.forEach(t => {
+                        const opt = document.createElement('option');
+                        opt.value = t.code; opt.textContent = t.name;
+                        if (t.code === current) opt.selected = true;
+                        sel.appendChild(opt);
+                    });
+                } catch(e) { /* ignore */ }
+            }
+
+            window.saveArchiveInfo = async function () {
+                const status = document.getElementById('archive-save-status');
+                const payload = {
+                    dossier_code: document.getElementById('e-dossier-code').value.trim() || null,
+                    document_code: document.getElementById('e-document-code').value.trim() || null,
+                    doc_number: document.getElementById('e-doc-number').value.trim() || null,
+                    issued_date: document.getElementById('e-issued-date').value || null,
+                    issuing_org: document.getElementById('e-issuing-org').value.trim() || null,
+                    signer: document.getElementById('e-signer').value.trim() || null,
+                    subject: document.getElementById('e-subject').value.trim() || null,
+                    retention_period: document.getElementById('e-retention').value || null,
+                    doc_type: document.getElementById('e-doc-type').value || null,
+                };
+                status.textContent = 'Đang lưu…'; status.style.color = '#6b7280';
+                try {
+                    const res = await fetch('/api/documents/' + docId, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (res.ok) {
+                        status.textContent = '✓ Đã lưu'; status.style.color = '#16a34a';
+                        setTimeout(() => location.reload(), 800);
+                    } else {
+                        const err = await res.json().catch(() => ({}));
+                        status.textContent = '✗ ' + (err.message ?? err.error ?? res.status);
+                        status.style.color = '#dc2626';
+                    }
+                } catch { status.textContent = '✗ Lỗi mạng'; status.style.color = '#dc2626'; }
+            };
+
+            // ── File upload (Task 5b.3) ──────────────────────────────────────
+            window.uploadFile = async function () {
+                const fileInput = document.getElementById('file-input');
+                const statusEl = document.getElementById('file-upload-status');
+                if (!fileInput || !fileInput.files.length) {
+                    statusEl.textContent = 'Vui lòng chọn tệp.'; statusEl.style.color = '#dc2626'; return;
+                }
+                const fd = new FormData();
+                fd.append('file', fileInput.files[0]);
+                statusEl.textContent = 'Đang tải lên…'; statusEl.style.color = '#6b7280';
+                try {
+                    const res = await fetch('/api/documents/' + docId + '/file', { method: 'POST', body: fd });
+                    if (res.ok) {
+                        statusEl.textContent = '✓ Đã tải lên, đang OCR…'; statusEl.style.color = '#16a34a';
+                        setTimeout(() => location.reload(), 1200);
+                    } else {
+                        const err = await res.json().catch(() => ({}));
+                        statusEl.textContent = '✗ ' + (err.error ?? res.status); statusEl.style.color = '#dc2626';
+                    }
+                } catch { statusEl.textContent = '✗ Lỗi mạng'; statusEl.style.color = '#dc2626'; }
+            };
+
+            // ── Re-run OCR (Task 5b.4) ───────────────────────────────────────
+            window.rerunOcr = async function () {
+                const statusEl = document.getElementById('rerun-status');
+                statusEl.textContent = 'Đang kích hoạt OCR…'; statusEl.style.color = '#6b7280';
+                try {
+                    const res = await fetch('/api/documents/' + docId, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ trigger_ocr: true })
+                    });
+                    if (res.ok) {
+                        statusEl.textContent = '✓ OCR đã bắt đầu'; statusEl.style.color = '#16a34a';
+                        setTimeout(() => location.reload(), 1000);
+                    } else {
+                        statusEl.textContent = '✗ Lỗi ' + res.status; statusEl.style.color = '#dc2626';
+                    }
+                } catch { statusEl.textContent = '✗ Lỗi mạng'; statusEl.style.color = '#dc2626'; }
+            };
+        })();
+    </script>
+
+    @if (doc.FilePath is not null && doc.MimeType == "application/pdf")
+    {
+        <script type="module">
+            // pdf.js — render all pages as stacked canvases
+            const PDFJS_VERSION = '4.4.168';
+            const CDN = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}`;
+
+            const { getDocument, GlobalWorkerOptions } = await import(`${CDN}/pdf.min.mjs`);
+            GlobalWorkerOptions.workerSrc = `${CDN}/pdf.worker.min.mjs`;
+
+            const container = document.getElementById('pdf-viewer');
+            try {
+                const pdfDoc = await getDocument('/api/documents/@doc.Id/file').promise;
+                for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+                    const page = await pdfDoc.getPage(pageNum);
+                    const viewport = page.getViewport({ scale: 1.4 });
+                    const canvas = document.createElement('canvas');
+                    canvas.style.cssText = 'display:block;margin-bottom:8px;max-width:100%;';
+                    canvas.height = viewport.height;
+                    canvas.width = viewport.width;
+                    container.appendChild(canvas);
+                    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+                }
+            } catch (err) {
+                container.innerHTML =
+                    `<p style="color:#dc2626;padding:1rem;">⚠ Failed to render PDF: ${err.message}. Use the download link below.</p>`;
+            }
+        </script>
+    }
+
+    @if (isPending)
+    {
+        <script>
+            (function () {
+                const docId = '@doc.Id';
+                const pendingStatuses = new Set(['pending', 'processing']);
+
+                const intervalId = setInterval(function () {
+                    fetch('/api/documents/' + docId)
+                        .then(function (res) { return res.ok ? res.json() : null; })
+                        .then(function (data) {
+                            if (!data) return;
+
+                            // Update status badge
+                            const badge = document.getElementById('status-badge');
+                            if (badge) {
+                                badge.className = 'badge status-' + data.status;
+                                badge.textContent = data.status.replace(/_/g, ' ');
+                            }
+
+                            // Update inline status in processing notice
+                            const inlineStatus = document.getElementById('ocr-status-inline');
+                            if (inlineStatus) inlineStatus.textContent = data.status;
+
+                            // Update confidence
+                            const confCell = document.getElementById('confidence-cell');
+                            if (confCell) {
+                                confCell.textContent = (data.confidence != null)
+                                    ? (data.confidence * 100).toFixed(1) + '%'
+                                    : '—';
+                            }
+
+                            // Update updated_at
+                            const updatedCell = document.getElementById('updated-cell');
+                            if (updatedCell && data.updatedAt) updatedCell.textContent = data.updatedAt;
+
+                            // Update extracted text
+                            if (data.extractedText) {
+                                const textarea = document.getElementById('extracted-text-textarea');
+                                if (textarea && document.activeElement !== textarea) {
+                                    textarea.value = data.extractedText;
+                                }
+                            }
+
+                            // Update entities
+                            if (data.entities) {
+                                const section = document.getElementById('entities-section');
+                                const content = document.getElementById('entities-content');
+                                if (section) section.style.display = '';
+                                if (content) content.textContent = data.entities;
+                            }
+
+                            // Stop polling when OCR is done
+                            if (!pendingStatuses.has(data.status)) {
+                                clearInterval(intervalId);
+                                const notice = document.getElementById('processing-notice');
+                                if (notice) notice.style.display = 'none';
+                            }
+                        })
+                        .catch(function () { /* ignore transient network errors */ });
+                }, 3000);
+            })();
+        </script>
+    }
+}

@@ -1,0 +1,45 @@
+@page
+@model DmsEngine.Pages.DocumentTypes.CreateDocumentTypeModel
+@{
+    ViewData["Title"] = "Thêm loại tài liệu";
+    Layout = "_Layout";
+}
+
+<a class="back-link" href="/DocumentTypes">← Danh mục loại tài liệu</a>
+<h1 class="page-title">Thêm loại tài liệu</h1>
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <div class="alert alert-error">@Model.ErrorMessage</div>
+}
+
+<div class="form-card">
+    <form method="post">
+        @Html.AntiForgeryToken()
+
+        <div class="form-group">
+            <label for="code">Mã loại (code) <span class="required-mark">*</span></label>
+            <input type="text" id="code" name="Code" value="@Model.Code"
+                   placeholder="vd: nghi_quyet" required class="form-control" />
+            <div class="form-hint">Chỉ chữ thường, gạch dưới. Ví dụ: nghi_quyet, quyet_dinh</div>
+        </div>
+
+        <div class="form-group">
+            <label for="name">Tên loại tài liệu <span class="required-mark">*</span></label>
+            <input type="text" id="name" name="Name" value="@Model.Name"
+                   placeholder="vd: Nghị quyết" required class="form-control" />
+        </div>
+
+        <div class="form-group">
+            <label for="description">Mô tả</label>
+            <textarea id="description" name="Description" rows="3"
+                      placeholder="Mô tả ngắn về loại tài liệu..."
+                      class="form-control">@Model.Description</textarea>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Lưu</button>
+            <a href="/DocumentTypes" class="btn btn-secondary">Hủy</a>
+        </div>
+    </form>
+</div>

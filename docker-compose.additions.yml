@@ -1,0 +1,100 @@
+# =============================================================================
+# RAG ADDITIONS — dán vào docker-compose.yml hiện có
+#
+# 1. Thêm 2 service dưới đây vào khối `services:`
+# 2. Thêm volume `chroma-data:` vào khối `volumes:`
+# 3. Cập nhật biến môi trường của dms-engine (xem mục DMS PATCH bên dưới)
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# ChromaDB — Vector store cho RAG
+# ---------------------------------------------------------------------------
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: chromadb
+    ports:
+      - "8200:8000"
+    environment:
+      CHROMA_SERVER_AUTHN_CREDENTIALS: ""
+      ANONYMIZED_TELEMETRY: "false"
+    volumes:
+      - chroma-data:/chroma/chroma
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+        "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v2/heartbeat')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+# ---------------------------------------------------------------------------
+# RAG Service — Indexing + Q&A pipeline
+# ---------------------------------------------------------------------------
+  rag-service:
+    build:
+      context: ./src/rag-service
+      dockerfile: Dockerfile
+    image: sample-agent/rag-service:latest
+    container_name: rag-service
+    ports:
+      - "8100:8100"
+    environment:
+      RAG_HOST: 0.0.0.0
+      RAG_PORT: 8100
+      RAG_CHROMA_HOST: chromadb
+      RAG_CHROMA_PORT: 8000
+      RAG_EMBEDDING_MODEL: intfloat/multilingual-e5-base
+      RAG_LLM_MODEL: claude-sonnet-4-6
+      RAG_CHUNK_SIZE: 500
+      RAG_CHUNK_OVERLAP: 50
+      RAG_TOP_K: 5
+      RAG_DMS_ENGINE_URL: http://dms-engine:9090
+      # ANTHROPIC_API_KEY được đọc tự động từ environment hoặc .env
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    depends_on:
+      chromadb:
+        condition: service_healthy
+    networks:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+        "import urllib.request; urllib.request.urlopen('http://localhost:8100/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s   # Cần thời gian load embedding model
+
+# ---------------------------------------------------------------------------
+# RAG UI — Giao diện chat hỏi đáp
+# ---------------------------------------------------------------------------
+  rag-ui:
+    build:
+      context: ./src/rag-ui
+      dockerfile: Dockerfile
+    image: sample-agent/rag-ui:latest
+    container_name: rag-ui
+    ports:
+      - "8110:80"
+    environment:
+      RAG_SERVICE_URL: http://rag-service:8100
+      DMS_ENGINE_URL: http://dms-engine:9090
+    depends_on:
+      - rag-service
+    networks:
+      - backend
+    restart: unless-stopped
+
+# =============================================================================
+# Thêm vào khối volumes:
+# =============================================================================
+#  chroma-data:
+#    driver: local
+
+# =============================================================================
+# DMS ENGINE PATCH — Thêm vào environment của dms-engine:
+# =============================================================================
+#   RAG_SERVICE_URL: http://rag-service:8100

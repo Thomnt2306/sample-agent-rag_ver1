@@ -1,0 +1,152 @@
+@{
+    Layout = "~/Views/Shared/_LayoutChat.cshtml";
+    ViewData["Title"] = "Quản lý LLM Configs — AX Chatbot";
+}
+
+@section Head {
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="~/css/style.css" asp-append-version="true" />
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: #f8fafc; color: #0f172a; }
+        .admin-layout { display: flex; min-height: 100vh; }
+        .admin-sidebar {
+            width: 220px; background: #fff; border-right: 1px solid #e2e8f0;
+            padding: 24px 16px; flex-shrink: 0;
+        }
+        .admin-sidebar h2 { font-size: 1rem; font-weight: 800; color: #4f46e5; margin-bottom: 24px; }
+        .admin-sidebar a {
+            display: block; padding: 10px 12px; border-radius: 10px; color: #475569;
+            text-decoration: none; font-size: 0.9rem; font-weight: 600; margin-bottom: 4px;
+            transition: background .15s, color .15s;
+        }
+        .admin-sidebar a:hover, .admin-sidebar a.active { background: rgba(79,70,229,.08); color: #4f46e5; }
+        .admin-main { flex: 1; padding: 40px; max-width: 1200px; margin: 0 auto; }
+        .admin-title { font-size: 1.6rem; font-weight: 800; margin-bottom: 24px; display: flex; align-items: center; gap: 8px; }
+        
+        .card { background: #fff; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,.03); padding: 28px; margin-bottom: 28px; border: 1px solid #f1f5f9; transition: transform 0.2s; }
+        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .card-header h2 { font-size: 1.25rem; font-weight: 700; color: #1e293b; }
+
+        /* Table styles */
+        .table-responsive { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 14px 16px; border-bottom: 1px solid #f1f5f9; font-size: 0.88rem; text-align: left; }
+        th { font-weight: 700; color: #64748b; background: #f8fafc; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.05em; }
+        tr:hover { background: #fafafa; }
+        .row-active { background: rgba(34,197,94,.02); }
+
+        /* Badge styles */
+        .badge { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 9999px; font-size: 0.75rem; font-weight: 700; }
+        .badge-active { background: rgba(34,197,94,.1); color: #16a34a; }
+        .badge-inactive { background: #f1f5f9; color: #64748b; }
+        
+        /* Button styles */
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 18px; border-radius: 10px; font-size: 0.88rem; font-weight: 600; border: none; cursor: pointer; transition: all .15s ease-in-out; }
+        .btn-sm { padding: 6px 12px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; }
+        .btn-primary { background: #4f46e5; color: #fff; box-shadow: 0 4px 12px rgba(79,70,229,0.25); }
+        .btn-primary:hover { background: #4338ca; transform: translateY(-1px); }
+        .btn-secondary { background: #f1f5f9; color: #475569; }
+        .btn-secondary:hover { background: #e2e8f0; }
+        .btn-danger { background: #fee2e2; color: #dc2626; }
+        .btn-danger:hover { background: #fecaca; }
+        .btn-action-activate { background: rgba(79,70,229,.1); color: #4f46e5; }
+        .btn-action-activate:hover { background: #4f46e5; color: #fff; }
+
+        /* Form styles */
+        .hidden { display: none !important; }
+        .config-form { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .form-full { grid-column: span 2; }
+        .form-group { display: flex; flex-direction: column; gap: 6px; }
+        .form-group label { font-size: 0.85rem; font-weight: 600; color: #475569; }
+        .form-group input, .form-group select {
+            padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem; font-family: inherit;
+            outline: none; transition: border-color .15s, box-shadow .15s;
+        }
+        .form-group input:focus { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79,70,229,.15); }
+        .form-actions { grid-column: span 2; display: flex; gap: 12px; justify-content: flex-end; margin-top: 10px; border-top: 1px solid #f1f5f9; padding-top: 20px; }
+        
+        .cell-url { max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #64748b; font-family: monospace; font-size: 0.8rem; }
+        .cell-key { color: #64748b; font-family: monospace; font-size: 0.8rem; }
+        .cell-actions { display: flex; gap: 6px; }
+
+        .loading-text { color: #64748b; text-align: center; padding: 40px 0; font-weight: 500; }
+        .error-text { color: #dc2626; background: #fee2e2; border-radius: 8px; padding: 12px; font-weight: 500; font-size: 0.9rem; text-align: center; }
+    </style>
+}
+
+<div class="admin-layout">
+    <nav class="admin-sidebar">
+        <h2>⚡ Admin</h2>
+        <a href="/admin">Dashboard</a>
+        <a href="/admin/users">Người dùng</a>
+        <a href="/admin/llm-configs" class="active">LLM Configs</a>
+        <a href="/">← Quay lại Chat</a>
+    </nav>
+    <main class="admin-main">
+        <h1 class="admin-title">⚙️ Quản lý cấu hình LLM</h1>
+        
+        <!-- Config list -->
+        <section class="card" id="config-list-section">
+            <div class="card-header">
+                <h2>Danh sách cấu hình</h2>
+                <button id="btn-add" class="btn btn-primary">＋ Thêm mới</button>
+            </div>
+            <div class="table-responsive">
+                <div id="config-list">
+                    <p class="loading-text">Đang tải cấu hình...</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Add / Edit form -->
+        <section id="config-form-section" class="card hidden">
+            <div class="card-header">
+                <h2 id="form-title">Thêm cấu hình mới</h2>
+                <button id="btn-cancel-form" class="btn btn-secondary">Hủy</button>
+            </div>
+            <form id="config-form" class="config-form">
+                <input type="hidden" id="form-id" />
+                
+                <div class="form-group">
+                    <label for="form-name">Tên cấu hình</label>
+                    <input id="form-name" type="text" placeholder="VD: OpenAI GPT-4o, Ollama Local" required />
+                </div>
+                
+                <div class="form-group">
+                    <label for="form-url">LLM Base URL</label>
+                    <input id="form-url" type="url" placeholder="https://api.openai.com/v1" required />
+                </div>
+                
+                <div class="form-group">
+                    <label for="form-model">Model Name</label>
+                    <input id="form-model" type="text" placeholder="gpt-4o-mini hoặc qwen2.5:7b" required />
+                </div>
+
+                <div class="form-group">
+                    <label for="form-key">API Key</label>
+                    <input id="form-key" type="text" placeholder="Để trống nếu dùng Local không key" />
+                </div>
+
+                <div class="form-group">
+                    <label for="form-temp">Temperature (Độ sáng tạo)</label>
+                    <input id="form-temp" type="number" min="0" max="2" step="0.1" value="0.3" required />
+                </div>
+
+                <div class="form-group">
+                    <label for="form-tokens">Max Tokens</label>
+                    <input id="form-tokens" type="number" min="1" max="32768" value="2048" required />
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" id="btn-save-form">Lưu cấu hình</button>
+                    <button type="button" id="btn-cancel-form-2" class="btn btn-secondary">Hủy</button>
+                </div>
+            </form>
+        </section>
+    </main>
+</div>
+
+@section Scripts {
+    <script src="~/js/llm-configs.js" asp-append-version="true"></script>
+}
